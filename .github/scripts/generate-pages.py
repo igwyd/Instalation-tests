@@ -770,9 +770,10 @@ def generate_dev():
 def generate_release():
     def rel(f):
         return load(f"release-{f}.json")
-    deb_body        = pkg_table(rel("deb-x64"), "x64", False) + pkg_table(rel("deb-arm64"), "arm64", False)
-    rpm_body        = pkg_table(rel("rpm-x64"), "x64", False) + pkg_table(rel("rpm-arm64"), "arm64", False)
-    docker_deb_body = docker_table(rel("docker-deb-x64"), "x64", True) + docker_table(rel("docker-deb-arm64"), "arm64", True)
+    deb_body        = pkg_table(rel("deb-x64"), "x64", False, node=True) + pkg_table(rel("deb-arm64"), "arm64", False, node=True)
+    rpm_body        = pkg_table(rel("rpm-x64"), "x64", False, node=True) + pkg_table(rel("rpm-arm64"), "arm64", False, node=True)
+    docker_deb_body = (docker_table(rel("docker-deb-x64"), "x64", True, node=True)
+                       + docker_table(rel("docker-deb-arm64"), "arm64", True, node=True))
 
     body = (section("DEB Packages (Ubuntu 24.04)", "release-DEB-x64-arm64.yml", "release-DEB-x64-arm64", deb_body)
             + section("RPM Packages (CentOS 9)", "release-RPM-x64-arm64.yml", "release-RPM-x64-arm64", rpm_body)

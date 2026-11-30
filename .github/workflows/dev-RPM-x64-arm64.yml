@@ -194,7 +194,7 @@ jobs:
         run: |
           ssh -o StrictHostKeyChecking=no ec2-user@${{ env.EC2_IP }} << EOF
 
-          sudo apt-get install jq -y
+          sudo dnf install jq -y
           echo "-------------healthcheck-------------"
           sudo sleep 10
           sudo curl -s http://${{ env.EC2_IP }}:8083/healthcheck; echo

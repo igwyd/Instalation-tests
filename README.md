@@ -109,6 +109,8 @@ If Docs does not answer `/healthcheck` after install (10 min), the `Wait for Doc
 
 Official public repos. Triggered manually via `workflow_dispatch`.
 
+DEB/RPM/Docker-DEB run the same checks as the dev workflows (no upgrade cycle): healthcheck, version (`check-ds-version.sh` with `ONLYOFFICE_RELEASE_VERSION` = `X.Y.Z` — the build is taken from the package, info.json must match it), DS services, Node.js in DS binaries (`check-ds-node.sh`, must equal `ONLYOFFICE_NODEJS_VERSION`), the full puppeteer `--suite daily` (API + WOPI; `report.html` is uploaded as an artifact `puppeteer-release-<deb|rpm|docker-deb>-<arch>-<edition>`), DS log errors (info only). Docker-DEB also checks the Docker Hub tags (`latest`, `X.Y`, `X.Y.Z`, `X.Y.Z.BUILD` point to one image).
+
 ### Package installation
 
 | Test | x64/arm64 |
@@ -123,7 +125,7 @@ Official public repos. Triggered manually via `workflow_dispatch`.
 | release-Docker-DEB | [![release-Docker-DEB](https://github.com/igwyd/Instalation-tests/actions/workflows/release-Docker-DEB-x64-arm64.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/release-Docker-DEB-x64-arm64.yml) |
 
 ### ONLYOFFICE Apps install (up to 19 runners, manual)
-- The release flow as a user does it: Docs from the published per-edition script (`docs-enterprise-install.sh`, `docs-developer-install.sh`, `docs-install.sh` for CE; official release packages / images, `--docsport`), then the command from the `/welcome` "Install apps" pop-up is run as written — no test branch, no 4testing repos or images. Checks are the same as in dev-APPS-install, including the HTTPS takeover (Route53 records `rapps-<case>-<run>`, same certificates), and results go to the release dashboard. Cases 1–19 are the same as in the dev table above (case 19 — a DE license put into Docs before Apps — is expected to fail on Debian arm64 until Apps supports it, and stays for the future). Triggered manually (`cases`, `cleanup`).
+- The release flow as a user does it: Docs from the published per-edition script (`docs-enterprise-install.sh`, `docs-developer-install.sh`, `docs-install.sh` for CE; official release packages / images, `--docsport`), then the command from the `/welcome` "Install apps" pop-up is run as written — no test branch, no 4testing repos or images. Checks are the same as in dev-APPS-install, including the HTTPS takeover (Route53 records `rapps-<case>-<run>`, same certificates), and results go to the release dashboard. Cases 1–19 are the same as in the dev table above (case 19 — a DE license put into Docs before Apps — is expected to fail on Debian arm64 until Apps supports it, and stays for the future). Triggered manually (`cases`, `cleanup`). Docs healthcheck failure prints the same diagnostics as in dev (ports, nginx, DS services, SELinux, firewall).
 
 | Test | Status |
 |------|--------|

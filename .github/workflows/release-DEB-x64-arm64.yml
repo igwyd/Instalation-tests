@@ -14,7 +14,7 @@ jobs:
             ami: ami-0b6c6ebed2801a5cb
             instance_type: t2.medium
           - arch: arm64
-            ami: ami-0071c8c431eea0edb
+            ami: ami-0a7a4e87939439934
             instance_type: t4g.medium
     name: release DEB ${{ matrix.arch }}
     steps:
@@ -65,6 +65,36 @@ jobs:
           chmod 600 ~/.ssh/id_rsa
           eval $(ssh-agent -s)
           ssh-add ~/.ssh/id_rsa
+
+      - name: Initialize check defaults
+        run: |
+          echo "HEALTHCHECK_EE=false"        >> $GITHUB_ENV
+          echo "HEALTHCHECK_DE=false"        >> $GITHUB_ENV
+          echo "HEALTHCHECK_CE=false"        >> $GITHUB_ENV
+          echo "VERSION_EE_OK=false"         >> $GITHUB_ENV
+          echo "VERSION_EE_ACTUAL=not set"   >> $GITHUB_ENV
+          echo "VERSION_DE_OK=false"         >> $GITHUB_ENV
+          echo "VERSION_DE_ACTUAL=not set"   >> $GITHUB_ENV
+          echo "VERSION_CE_OK=false"         >> $GITHUB_ENV
+          echo "VERSION_CE_ACTUAL=not set"   >> $GITHUB_ENV
+          echo "SERVICES_EE_OK=false"        >> $GITHUB_ENV
+          echo "SERVICES_DE_OK=false"        >> $GITHUB_ENV
+          echo "SERVICES_CE_OK=false"        >> $GITHUB_ENV
+          echo "NODE_EE_OK=false"            >> $GITHUB_ENV
+          echo "NODE_DE_OK=false"            >> $GITHUB_ENV
+          echo "NODE_CE_OK=false"            >> $GITHUB_ENV
+          echo "PUPPETEER_EE_FAILED=0"       >> $GITHUB_ENV
+          echo "PUPPETEER_EE_API_FAILED=0"   >> $GITHUB_ENV
+          echo "PUPPETEER_EE_WOPI_FAILED=0"  >> $GITHUB_ENV
+          echo "PUPPETEER_DE_FAILED=0"       >> $GITHUB_ENV
+          echo "PUPPETEER_DE_API_FAILED=0"   >> $GITHUB_ENV
+          echo "PUPPETEER_DE_WOPI_FAILED=0"  >> $GITHUB_ENV
+          echo "PUPPETEER_CE_FAILED=0"       >> $GITHUB_ENV
+          echo "PUPPETEER_CE_API_FAILED=0"   >> $GITHUB_ENV
+          echo "PUPPETEER_CE_WOPI_FAILED=0"  >> $GITHUB_ENV
+          echo "DS_LOG_ERRORS_EE=0"          >> $GITHUB_ENV
+          echo "DS_LOG_ERRORS_DE=0"          >> $GITHUB_ENV
+          echo "DS_LOG_ERRORS_CE=0"          >> $GITHUB_ENV
 
       - name: Upgrade DEB packages
         run: |
@@ -134,29 +164,26 @@ jobs:
           SSH_TARGET=ubuntu@${{ env.EC2_IP }} SUFFIX=EE VERSION="${{ vars.ONLYOFFICE_RELEASE_VERSION }}" \
             bash .github/scripts/check-ds-services.sh
 
-      - name: Check healthcheck EE
+      - name: Check healthcheck and version EE
         continue-on-error: true
         run: |
           HC=$(curl -s "http://${{ env.EC2_IP }}:8083/healthcheck" || echo "error")
           # real TCP port curl connected to (0 = no connection), shown next to healthcheck in the dashboard
           echo "HC_PORT_EE=$(curl -s -o /dev/null -w '%{remote_port}' "http://${{ env.EC2_IP }}:8083/healthcheck" || true)" >> $GITHUB_ENV
           echo "Healthcheck EE: $HC"
-          echo "HEALTHCHECK_EE=$HC" >> $GITHUB_ENV
+          echo "HEALTHCHECK_EE=$(printf %s "$HC" | tr -d '\r\n' | head -c 60)" >> $GITHUB_ENV  # one line: an HTML error page breaks GITHUB_ENV
 
-      - name: Check version EE
+          # release version is X.Y.Z without build: the script takes the build from the package
+          SSH_TARGET=ubuntu@${{ env.EC2_IP }} PKG=onlyoffice-documentserver-ee SUFFIX=EE \
+            EXPECTED="${{ vars.ONLYOFFICE_RELEASE_VERSION }}" \
+            bash .github/scripts/check-ds-version.sh
+
+      - name: Check Node.js version in binaries EE
         continue-on-error: true
         run: |
-          VERSION=$(ssh -o StrictHostKeyChecking=no ubuntu@${{ env.EC2_IP }} \
-            "dpkg-query -W -f='\${Version}' onlyoffice-documentserver-ee 2>/dev/null || echo 'not-found'")
-          VERSION_SHORT=$(echo "$VERSION" | cut -d'-' -f1)
-          EXPECTED="${{ vars.ONLYOFFICE_RELEASE_VERSION }}"
-          echo "Version EE: installed=$VERSION, expected=$EXPECTED"
-          if [ "$VERSION_SHORT" = "$EXPECTED" ]; then
-            echo "VERSION_EE_OK=true" >> $GITHUB_ENV
-          else
-            echo "VERSION_EE_OK=false" >> $GITHUB_ENV
-          fi
-          echo "VERSION_EE_ACTUAL=$VERSION" >> $GITHUB_ENV
+          SSH_TARGET=ubuntu@${{ env.EC2_IP }} SUFFIX=EE \
+            EXPECTED_NODE="${{ vars.ONLYOFFICE_NODEJS_VERSION }}" \
+            bash .github/scripts/check-ds-node.sh
 
       - name: Start ds-example EE
         continue-on-error: true
@@ -194,6 +221,16 @@ jobs:
           cat ../config_chrome_linux.json
           echo "-------------------------------------"
           python3 run.py --suite daily --disable_animation --config_params puppeteerOptions.headless=true puppeteerOptions.protocolTimeout=100000 --providers wopi
+
+      - name: Upload puppeteer output EE
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: puppeteer-release-deb-${{ matrix.arch }}-ee
+          path: Dep.Tests/puppeteer/out
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Parse puppeteer results EE
         if: always()
@@ -263,29 +300,26 @@ jobs:
           SSH_TARGET=ubuntu@${{ env.EC2_IP }} SUFFIX=DE VERSION="${{ vars.ONLYOFFICE_RELEASE_VERSION }}" \
             bash .github/scripts/check-ds-services.sh
 
-      - name: Check healthcheck DE
+      - name: Check healthcheck and version DE
         continue-on-error: true
         run: |
           HC=$(curl -s "http://${{ env.EC2_IP }}:8083/healthcheck" || echo "error")
           # real TCP port curl connected to (0 = no connection), shown next to healthcheck in the dashboard
           echo "HC_PORT_DE=$(curl -s -o /dev/null -w '%{remote_port}' "http://${{ env.EC2_IP }}:8083/healthcheck" || true)" >> $GITHUB_ENV
           echo "Healthcheck DE: $HC"
-          echo "HEALTHCHECK_DE=$HC" >> $GITHUB_ENV
+          echo "HEALTHCHECK_DE=$(printf %s "$HC" | tr -d '\r\n' | head -c 60)" >> $GITHUB_ENV  # one line: an HTML error page breaks GITHUB_ENV
 
-      - name: Check version DE
+          # release version is X.Y.Z without build: the script takes the build from the package
+          SSH_TARGET=ubuntu@${{ env.EC2_IP }} PKG=onlyoffice-documentserver-de SUFFIX=DE \
+            EXPECTED="${{ vars.ONLYOFFICE_RELEASE_VERSION }}" \
+            bash .github/scripts/check-ds-version.sh
+
+      - name: Check Node.js version in binaries DE
         continue-on-error: true
         run: |
-          VERSION=$(ssh -o StrictHostKeyChecking=no ubuntu@${{ env.EC2_IP }} \
-            "dpkg-query -W -f='\${Version}' onlyoffice-documentserver-de 2>/dev/null || echo 'not-found'")
-          VERSION_SHORT=$(echo "$VERSION" | cut -d'-' -f1)
-          EXPECTED="${{ vars.ONLYOFFICE_RELEASE_VERSION }}"
-          echo "Version DE: installed=$VERSION, expected=$EXPECTED"
-          if [ "$VERSION_SHORT" = "$EXPECTED" ]; then
-            echo "VERSION_DE_OK=true" >> $GITHUB_ENV
-          else
-            echo "VERSION_DE_OK=false" >> $GITHUB_ENV
-          fi
-          echo "VERSION_DE_ACTUAL=$VERSION" >> $GITHUB_ENV
+          SSH_TARGET=ubuntu@${{ env.EC2_IP }} SUFFIX=DE \
+            EXPECTED_NODE="${{ vars.ONLYOFFICE_NODEJS_VERSION }}" \
+            bash .github/scripts/check-ds-node.sh
 
       - name: Start ds-example DE
         continue-on-error: true
@@ -322,6 +356,16 @@ jobs:
           cat ../config_chrome_linux.json
           echo "-------------------------------------"
           python3 run.py --suite daily --disable_animation --config_params puppeteerOptions.headless=true puppeteerOptions.protocolTimeout=100000 --providers wopi
+
+      - name: Upload puppeteer output DE
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: puppeteer-release-deb-${{ matrix.arch }}-de
+          path: Dep.Tests/puppeteer/out
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Parse puppeteer results DE
         if: always()
@@ -391,29 +435,26 @@ jobs:
           SSH_TARGET=ubuntu@${{ env.EC2_IP }} SUFFIX=CE VERSION="${{ vars.ONLYOFFICE_RELEASE_VERSION }}" \
             bash .github/scripts/check-ds-services.sh
 
-      - name: Check healthcheck CE
+      - name: Check healthcheck and version CE
         continue-on-error: true
         run: |
           HC=$(curl -s "http://${{ env.EC2_IP }}:8083/healthcheck" || echo "error")
           # real TCP port curl connected to (0 = no connection), shown next to healthcheck in the dashboard
           echo "HC_PORT_CE=$(curl -s -o /dev/null -w '%{remote_port}' "http://${{ env.EC2_IP }}:8083/healthcheck" || true)" >> $GITHUB_ENV
           echo "Healthcheck CE: $HC"
-          echo "HEALTHCHECK_CE=$HC" >> $GITHUB_ENV
+          echo "HEALTHCHECK_CE=$(printf %s "$HC" | tr -d '\r\n' | head -c 60)" >> $GITHUB_ENV  # one line: an HTML error page breaks GITHUB_ENV
 
-      - name: Check version CE
+          # release version is X.Y.Z without build: the script takes the build from the package
+          SSH_TARGET=ubuntu@${{ env.EC2_IP }} PKG=onlyoffice-documentserver SUFFIX=CE \
+            EXPECTED="${{ vars.ONLYOFFICE_RELEASE_VERSION }}" \
+            bash .github/scripts/check-ds-version.sh
+
+      - name: Check Node.js version in binaries CE
         continue-on-error: true
         run: |
-          VERSION=$(ssh -o StrictHostKeyChecking=no ubuntu@${{ env.EC2_IP }} \
-            "dpkg-query -W -f='\${Version}' onlyoffice-documentserver 2>/dev/null || echo 'not-found'")
-          VERSION_SHORT=$(echo "$VERSION" | cut -d'-' -f1)
-          EXPECTED="${{ vars.ONLYOFFICE_RELEASE_VERSION }}"
-          echo "Version CE: installed=$VERSION, expected=$EXPECTED"
-          if [ "$VERSION_SHORT" = "$EXPECTED" ]; then
-            echo "VERSION_CE_OK=true" >> $GITHUB_ENV
-          else
-            echo "VERSION_CE_OK=false" >> $GITHUB_ENV
-          fi
-          echo "VERSION_CE_ACTUAL=$VERSION" >> $GITHUB_ENV
+          SSH_TARGET=ubuntu@${{ env.EC2_IP }} SUFFIX=CE \
+            EXPECTED_NODE="${{ vars.ONLYOFFICE_NODEJS_VERSION }}" \
+            bash .github/scripts/check-ds-node.sh
 
       - name: Start ds-example CE
         continue-on-error: true
@@ -450,6 +491,16 @@ jobs:
           cat ../config_chrome_linux.json
           echo "-------------------------------------"
           python3 run.py --suite daily --disable_animation --config_params puppeteerOptions.headless=true puppeteerOptions.protocolTimeout=100000 --providers wopi
+
+      - name: Upload puppeteer output CE
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: puppeteer-release-deb-${{ matrix.arch }}-ce
+          path: Dep.Tests/puppeteer/out
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Parse puppeteer results CE
         if: always()
@@ -519,6 +570,16 @@ jobs:
             fi
           done
 
+          echo "=== Node.js in DS binaries (expected ${{ vars.ONLYOFFICE_NODEJS_VERSION }}) ==="
+          for E in EE DE CE; do
+            V="NODE_${E}_OK"; VS="NODE_${E}_VERSIONS"
+            echo "NODE_${E}: ${!V:-not set} (${!VS:-?})"
+            if [ "${!V}" != "true" ]; then
+              echo "NODE_${E} FAILED"
+              FAILED=1
+            fi
+          done
+
           echo "=== Puppeteer results ==="
           for EDITION in EE DE CE; do
             F="PUPPETEER_${EDITION}_FAILED"; O="PUPPETEER_${EDITION}_OK"; T="PUPPETEER_${EDITION}_TOTAL"
@@ -556,7 +617,7 @@ jobs:
           def n(v):   return int(os.environ.get(v, '0') or '0')
           def s(v):   return os.environ.get(v, 'not set')
           def ok(E):  # the same conditions as Final check (DS log errors are information only)
-              return (b(f'HEALTHCHECK_{E}') and b(f'VERSION_{E}_OK') and b(f'SERVICES_{E}_OK')
+              return (b(f'HEALTHCHECK_{E}') and b(f'VERSION_{E}_OK') and b(f'SERVICES_{E}_OK') and b(f'NODE_{E}_OK')
                       and n(f'PUPPETEER_{E}_FAILED') == 0 and n(f'PUPPETEER_{E}_TOTAL') > 0)
 
           data = {
@@ -568,6 +629,9 @@ jobs:
                   'version_actual':   s('VERSION_EE_ACTUAL'),
                   'services_ok':      b('SERVICES_EE_OK'),
                   'services_text':    s('SERVICES_EE_TEXT'),
+                  'node_ok':          b('NODE_EE_OK'),
+                  'node_versions':    s('NODE_EE_VERSIONS'),
+                  'node_text':        s('NODE_EE_TEXT'),
                   'puppeteer_failed':      n('PUPPETEER_EE_FAILED'),
                   'puppeteer_ok':          n('PUPPETEER_EE_OK'),
                   'puppeteer_total':       n('PUPPETEER_EE_TOTAL'),
@@ -584,6 +648,9 @@ jobs:
                   'version_actual':   s('VERSION_DE_ACTUAL'),
                   'services_ok':      b('SERVICES_DE_OK'),
                   'services_text':    s('SERVICES_DE_TEXT'),
+                  'node_ok':          b('NODE_DE_OK'),
+                  'node_versions':    s('NODE_DE_VERSIONS'),
+                  'node_text':        s('NODE_DE_TEXT'),
                   'puppeteer_failed':      n('PUPPETEER_DE_FAILED'),
                   'puppeteer_ok':          n('PUPPETEER_DE_OK'),
                   'puppeteer_total':       n('PUPPETEER_DE_TOTAL'),
@@ -600,6 +667,9 @@ jobs:
                   'version_actual':   s('VERSION_CE_ACTUAL'),
                   'services_ok':      b('SERVICES_CE_OK'),
                   'services_text':    s('SERVICES_CE_TEXT'),
+                  'node_ok':          b('NODE_CE_OK'),
+                  'node_versions':    s('NODE_CE_VERSIONS'),
+                  'node_text':        s('NODE_CE_TEXT'),
                   'puppeteer_failed':      n('PUPPETEER_CE_FAILED'),
                   'puppeteer_ok':          n('PUPPETEER_CE_OK'),
                   'puppeteer_total':       n('PUPPETEER_CE_TOTAL'),
