@@ -329,6 +329,19 @@ jobs:
           fi
           EOF
 
+      # Info-only: does the host meet the EPEL prerequisites of OneClickInstall (gpg for the key fingerprint check)?
+      # Without them certbot is not found and the native install fails; the verdict is also repeated as ::warning::
+      - name: EPEL prerequisites diagnostics native install
+        if: matrix.os_type == 'rpm'
+        continue-on-error: true
+        run: |
+          ssh -o StrictHostKeyChecking=no ${{ matrix.ssh_user }}@${{ env.EC2_IP }} 'bash -s' < .github/scripts/rpm-epel-diag.sh | tee epel-diag.log
+          VERDICT=$(grep '^VERDICT:' epel-diag.log | tail -n 1)
+          case "$VERDICT" in
+            "VERDICT: OK"*) echo "$VERDICT" ;;
+            *) echo "::warning::${{ matrix.os_name }} ${{ matrix.arch }}: ${VERDICT:-VERDICT: no verdict (script failed)}" ;;
+          esac
+
       # The exact dev build (VERSION-BUILD from vars) is downloaded straight from the S3 build artifacts
       # (the apt/yum dev repo is updated with a delay) and handed to docs-install.sh via --packagepath —
       # clean install of the pinned dev version, no release install/upgrade. The dev repo is still added,
