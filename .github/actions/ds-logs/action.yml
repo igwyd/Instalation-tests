@@ -17,10 +17,38 @@ inputs:
     description: 'Docker container name or ID (for docker modes)'
     required: false
     default: ''
+  quiet_seconds:
+    description: 'Before reading: wait until the DS log files have not been written for this many seconds (0 = do not wait). Errors such as MSSQL deadlocks come 7-25 s after k6 ends'
+    required: false
+    default: '30'
+  quiet_timeout:
+    description: 'Max seconds to wait for the DS logs to become quiet'
+    required: false
+    default: '180'
 
 runs:
   using: composite
   steps:
+    - name: Wait until DS logs are quiet
+      if: inputs.quiet_seconds != '0'
+      shell: bash
+      run: |
+        # .github/scripts/wait-ds-logs-quiet.sh runs where the logs are; it checks file mtimes, so when ds-logs
+        # has already waited, the check-ds-logs call right after it returns at once
+        SCRIPT="${{ github.action_path }}/../../scripts/wait-ds-logs-quiet.sh"
+        ARGS="${{ inputs.quiet_seconds }} ${{ inputs.quiet_timeout }}"
+        case "${{ inputs.mode }}" in
+          ssh-native)
+            ssh -o StrictHostKeyChecking=no ${{ inputs.ssh_user }}@${{ inputs.ssh_host }} "sudo bash -s -- $ARGS" < "$SCRIPT" || true
+            ;;
+          ssh-docker)
+            ssh -o StrictHostKeyChecking=no ${{ inputs.ssh_user }}@${{ inputs.ssh_host }} "sudo docker exec -i ${{ inputs.container }} bash -s -- $ARGS" < "$SCRIPT" || true
+            ;;
+          docker-local)
+            docker exec -i ${{ inputs.container }} bash -s -- $ARGS < "$SCRIPT" || true
+            ;;
+        esac
+
     - name: Print DS logs
       shell: bash
       run: |

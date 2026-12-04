@@ -412,7 +412,9 @@ jobs:
               print(f"Warning: could not parse k6 output: {e}")
           PYEOF
 
+      # always(): the k6 step exits 99 on crossed thresholds, the logs must still be printed and checked
       - name: Documentserver logs
+        if: always()
         continue-on-error: true
         uses: ./.github/actions/ds-logs
         with:
@@ -420,6 +422,7 @@ jobs:
           container: onlyoffice
 
       - name: Check DS logs for errors
+        if: always()
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
@@ -464,7 +467,7 @@ jobs:
           DS_ERRORS="${DS_LOG_ERRORS:-0}"
           DS_DETAIL="${DS_ERRORS} errors"
           if [ "$DS_ERRORS" -gt 0 ]; then
-            DS_ICON="❌"; DS_LABEL="FAILED"
+            DS_ICON="❌"; DS_LABEL="FAILED"  # info only: DS log errors do not fail the job
           else
             DS_ICON="✅"; DS_LABEL="OK"
           fi
@@ -478,7 +481,7 @@ jobs:
             echo "| Healthcheck   | ${HC_ICON} ${HC_LABEL}  | ${HC_DETAIL} |"
             echo "| Version       | ${VER_ICON} ${VER_LABEL} | \`${EXPECTED}\` → \`${VERSION_ACTUAL:-not set}\` |"
             echo "| Puppeteer     | ${PPT_ICON} ${PPT_LABEL} | ${PPT_DETAIL} |"
-            echo "| DS Log Errors | ${DS_DETAIL} | |"
+            echo "| DS Log Errors | ${DS_ICON} ${DS_LABEL} | ${DS_DETAIL} |"
             if [ "${{ matrix.db_type }}" = "oracle" ]; then
               echo "| Oracle driver | $([ "${ORACLE_MODE_OK:-}" = true ] && echo "✅ OK" || echo "❌ FAILED") | expected \`${ORACLE_MODE:-?}\`, sessions: \`${ORACLE_DRIVERS:-none}\` |"
             fi
@@ -498,7 +501,7 @@ jobs:
           printf "| %-20s | %-6s | %-42s |\n" "Healthcheck"   "${HC_LABEL}"  "${HC_DETAIL}"
           printf "| %-20s | %-6s | %-42s |\n" "Version"       "${VER_LABEL}" "${VER_DETAIL}"
           printf "| %-20s | %-6s | %-42s |\n" "Puppeteer"     "${PPT_LABEL}" "${PPT_DETAIL}"
-          printf "| %-20s | %-6s | %-42s |\n" "DS Log Errors" ""  "${DS_DETAIL}"
+          printf "| %-20s | %-6s | %-42s |\n" "DS Log Errors" "${DS_LABEL}" "${DS_DETAIL}"
           if [ "${{ matrix.db_type }}" = "oracle" ]; then
             printf "| %-20s | %-6s | %-42s |\n" "Oracle driver" "$([ "${ORACLE_MODE_OK:-}" = true ] && echo OK || echo FAILED)" "${ORACLE_MODE:-?}: ${ORACLE_DRIVERS:-none}"
           fi
