@@ -3,7 +3,7 @@ description: 'Count error lines in DS logs and write result to GITHUB_ENV'
 
 inputs:
   mode:
-    description: 'Execution mode: ssh-native | ssh-docker | docker-local | ssh-docker-logs'
+    description: 'Execution mode: ssh-native | ssh-docker | docker-local (docker modes grep the log files inside the container, not docker logs)'
     required: true
   ssh_host:
     description: 'SSH host IP or domain'
@@ -67,11 +67,6 @@ runs:
             ;;
           docker-local)
             OUT=$(docker exec ${{ inputs.container }} bash -c "grep -Ph \"$PATTERN\" ${LOG_FILES[*]} 2>/dev/null | grep -Pv \"$EXCLUDE\" $TAIL" 2>/dev/null) || RC=$?
-            ;;
-          ssh-docker-logs)
-            # docker logs failure is hidden by the pipe - check the container exists first
-            OUT=$(ssh -o StrictHostKeyChecking=no ${{ inputs.ssh_user }}@${{ inputs.ssh_host }} \
-              "sudo docker inspect ${{ inputs.container }} >/dev/null 2>&1 || exit 3; sudo docker logs ${{ inputs.container }} 2>&1 | grep -Ph \"$PATTERN\" 2>/dev/null | grep -Pv \"$EXCLUDE\" $TAIL" 2>/dev/null) || RC=$?
             ;;
           *)
             echo "Unknown mode: ${{ inputs.mode }}"

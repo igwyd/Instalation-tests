@@ -226,7 +226,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ env.EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_DS_VPATH
@@ -368,7 +368,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ env.EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_AMQP_ARTEMIS
@@ -501,7 +501,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ env.EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_AMQP_CLASSIC
@@ -684,7 +684,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ env.EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_REDIS_REDIS
@@ -866,7 +866,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ env.EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_REDIS_IOREDIS
@@ -1066,7 +1066,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ env.EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_REDIS_CLUSTER_REDIS
@@ -1237,7 +1237,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ env.EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_REDIS_CLUSTER_IOREDIS

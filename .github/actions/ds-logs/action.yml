@@ -1,5 +1,5 @@
 name: 'Documentserver logs'
-description: 'Print last 1000 lines of DS logs'
+description: 'Print last 1000 lines of each DS log file (tail inside the host/container, not docker logs)'
 
 inputs:
   mode:
@@ -36,6 +36,8 @@ runs:
           /var/log/onlyoffice/documentserver/adminpanel/out.log
           /var/log/onlyoffice/documentserver/adminpanel/err.log
         )
+        # Docker modes read the same files inside the container: docker logs is not used, it also carries
+        # the nginx access log (the image tails all of /var/log/onlyoffice) and buries the DS output.
 
         case "${{ inputs.mode }}" in
           ssh-native)
@@ -44,10 +46,10 @@ runs:
             ;;
           ssh-docker)
             ssh -o StrictHostKeyChecking=no ${{ inputs.ssh_user }}@${{ inputs.ssh_host }} \
-              "sudo docker logs --tail=1000 ${{ inputs.container }} 2>&1 || true"
+              "sudo docker exec ${{ inputs.container }} bash -c 'tail -n 1000 ${LOG_FILES[*]} 2>/dev/null' || true"
             ;;
           docker-local)
-            docker logs -n 1000 ${{ inputs.container }} 2>&1 || true
+            docker exec ${{ inputs.container }} bash -c "tail -n 1000 ${LOG_FILES[*]} 2>/dev/null" || true
             ;;
           *)
             echo "Unknown mode: ${{ inputs.mode }}"

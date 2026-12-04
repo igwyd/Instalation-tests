@@ -234,7 +234,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ vars.AWS_DEV_SERVER_EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_AWS_S3_FALSE
@@ -382,7 +382,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ vars.AWS_DEV_SERVER_EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_AWS_S3_TRUE
@@ -530,7 +530,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ vars.AWS_DEV_SERVER_EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_AWS_S3_PATH_STYLE
@@ -679,7 +679,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ vars.AWS_DEV_SERVER_EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_AWS_S3_KMS
@@ -873,7 +873,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ vars.AWS_DEV_SERVER_EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_MINIO_HTTP_FALSE
@@ -1014,7 +1014,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ vars.AWS_DEV_SERVER_EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_MINIO_HTTP_TRUE
@@ -1154,7 +1154,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ vars.AWS_DEV_SERVER_EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_MINIO_HTTP_PATH_STYLE
@@ -1318,7 +1318,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ vars.AWS_DEV_SERVER_EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_AZURE_STORAGE_DIRECTURL_FALSE
@@ -1466,7 +1466,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ vars.AWS_DEV_SERVER_EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_AZURE_STORAGE_DIRECTURL_TRUE
@@ -1615,7 +1615,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/check-ds-logs
         with:
-          mode: ssh-docker-logs
+          mode: ssh-docker
           ssh_host: ${{ vars.AWS_DEV_SERVER_EC2_IP }}
           container: ds-ee-dev
           env_var: DS_LOG_ERRORS_AZURE_STORAGE_ENCRYPTION_SCOPE
