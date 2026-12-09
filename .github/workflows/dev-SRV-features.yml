@@ -1,0 +1,354 @@
+name: dev SRV features
+
+# ONLYOFFICE Docs EE (dev build) in Docker on a fresh EC2 (Ubuntu 24.04, 2 vCPU / 4 GB / 40 GB) behind HTTPS:
+# a unique Route53 name srvf-<run_id>-<attempt>.<WILDCARD_DOMAIN> and the wildcard certificate from secrets
+# APPS_WILDCARD_CERT / APPS_WILDCARD_KEY (renewed by hand, shared with dev-APPS-install).
+# Feature checks need a secure context (Service Worker), hence HTTPS on a real name instead of http://<IP>.
+#
+# Checks:
+#   - Service Worker cache (.github/scripts/dev-srv-features/sw-cache-check.js): static cached, documents of all
+#     editors (docx, xlsx, pptx, pdf-form, pdf, vsdx) cached in full, only the last 3 kept (FIFO), reopen of a
+#     cached document goes without network, an evicted one is downloaded again. Puppeteer comes from
+#     .github/scripts/dev-srv-features/package.json, the test files from dev-SRV-features/files (made by make/make.sh).
+# The EC2 instance and the DNS record are removed at the end even when the run fails.
+
+on:
+  # schedule:
+  #   - cron: '0 13 * * 3'  # Wednesday 16:00 UTC+3
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DNS_ZONE: qa-onlyoffice.net
+  # APPS_WILDCARD_CERT is *.<WILDCARD_DOMAIN>: the name must be exactly one level below it
+  WILDCARD_DOMAIN: div.qa-onlyoffice.net
+  CONTAINER: ds-features
+  DS_IMAGE: onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
+  SSH_OPTS: -o StrictHostKeyChecking=no -o ServerAliveInterval=30
+
+jobs:
+  srv-features:
+    runs-on: ubuntu-24.04
+    name: dev SRV features
+    env:
+      # unique per run and attempt; the srvf- prefix belongs to this workflow only (APPS uses div-apps-)
+      DOMAIN: srvf-${{ github.run_id }}-${{ github.run_attempt }}.div.qa-onlyoffice.net
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # before anything can fail: Save results must reach S3 even then
+      - name: Configure AWS CLI
+        run: |
+          aws configure set aws_access_key_id ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws configure set aws_secret_access_key ${{ secrets.AWS_ACCESS_KEY_SECRET }}
+          aws configure set default.region us-east-1
+
+      # the wildcard cert is renewed by hand: say so plainly instead of every HTTPS check going red
+      - name: Check wildcard certificate
+        env:
+          WC_CERT: ${{ secrets.APPS_WILDCARD_CERT }}
+          WC_KEY: ${{ secrets.APPS_WILDCARD_KEY }}
+        run: |
+          [ -n "$WC_CERT" ] && [ -n "$WC_KEY" ] || { echo "::error::APPS_WILDCARD_CERT / APPS_WILDCARD_KEY are not set"; exit 1; }
+          printf '%s\n' "$WC_CERT" > /tmp/wc.crt
+          openssl x509 -noout -subject -ext subjectAltName -enddate -in /tmp/wc.crt
+          END=$(openssl x509 -noout -enddate -in /tmp/wc.crt | cut -d= -f2)
+          openssl x509 -noout -checkend 0 -in /tmp/wc.crt || { echo "::error::APPS_WILDCARD_CERT expired on $END, renew it"; exit 1; }
+          openssl x509 -noout -checkend $((14 * 86400)) -in /tmp/wc.crt || echo "::warning::APPS_WILDCARD_CERT expires on $END, renew it soon"
+          openssl x509 -noout -checkhost "$DOMAIN" -in /tmp/wc.crt | grep -q 'does match' \
+            || { echo "::error::APPS_WILDCARD_CERT does not cover $DOMAIN"; exit 1; }
+          rm -f /tmp/wc.crt
+
+      # own puppeteer (package.json next to the check), not Dep.Tests; its Chrome is installed explicitly:
+      # npm 11 does not run install scripts by default
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install puppeteer
+        working-directory: .github/scripts/dev-srv-features
+        run: |
+          npm ci --no-audit --no-fund
+          npx puppeteer browsers install chrome
+
+      - name: Create EC2 Instance
+        run: |
+          INSTANCE_ID=$(aws ec2 run-instances \
+            --image-id ami-0b6c6ebed2801a5cb \
+            --instance-type t2.medium \
+            --key-name demin \
+            --security-groups AllPortsOpened \
+            --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=demin_dev-srv-features}]' \
+            --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":40,"VolumeType":"gp3","DeleteOnTermination":true}}]' \
+            --query "Instances[0].InstanceId" --output text)
+          echo "INSTANCE_ID=$INSTANCE_ID" >> $GITHUB_ENV
+          echo "Waiting for instance to start..."
+          aws ec2 wait instance-running --instance-ids $INSTANCE_ID
+
+      - name: Get EC2 Public IP
+        run: |
+          IP=$(aws ec2 describe-instances \
+            --instance-ids ${{ env.INSTANCE_ID }} \
+            --query "Reservations[].Instances[].PublicIpAddress" --output text)
+          echo "EC2 Public IP: $IP"
+          echo "EC2_IP=$IP" >> $GITHUB_ENV
+
+      # CREATE, not UPSERT: if the name exists, Route53 refuses instead of overwriting somebody's record
+      - name: Create DNS record
+        run: |
+          ZONE_ID=$(aws route53 list-hosted-zones-by-name --dns-name "$DNS_ZONE" --query 'HostedZones[0].Id' --output text)
+          CHANGE=$(aws route53 change-resource-record-sets --hosted-zone-id "$ZONE_ID" --query 'ChangeInfo.Id' --output text \
+            --change-batch "{\"Changes\":[{\"Action\":\"CREATE\",\"ResourceRecordSet\":{\"Name\":\"$DOMAIN\",\"Type\":\"A\",\"TTL\":60,\"ResourceRecords\":[{\"Value\":\"$EC2_IP\"}]}}]}")
+          echo "DNS_CREATED=true" >> $GITHUB_ENV
+          aws route53 wait resource-record-sets-changed --id "$CHANGE"
+          echo "$DOMAIN -> $EC2_IP"
+
+      - name: Wait for SSH to be Ready
+        run: sleep 120
+
+      - name: Add SSH Key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.AWS_SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          eval $(ssh-agent -s)
+          ssh-add ~/.ssh/id_rsa
+
+      - name: Install Docker on EC2
+        run: |
+          ssh $SSH_OPTS ubuntu@$EC2_IP << 'EOF'
+          set -e
+          # cloud-init / unattended-upgrades may hold the apt lock right after boot
+          for i in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y ca-certificates curl jq && break
+            [ $i -lt 3 ] && { echo "Attempt $i failed, retrying in 30s..."; sleep 30; } || exit 1
+          done
+          sudo install -m 0755 -d /etc/apt/keyrings
+          sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+          sudo chmod a+r /etc/apt/keyrings/docker.asc
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y docker-ce docker-ce-cli containerd.io
+          sudo systemctl start docker
+          EOF
+
+      # The DS image turns HTTPS on by itself when Data/certs holds tls.crt + tls.key (port 80 redirects to 443;
+      # 127.0.0.1:80 inside the container stays plain HTTP for internal services and check-ds-version.sh)
+      - name: Prepare certificate for DS
+        env:
+          WC_CERT: ${{ secrets.APPS_WILDCARD_CERT }}
+          WC_KEY: ${{ secrets.APPS_WILDCARD_KEY }}
+        run: |
+          CERTS=/app/onlyoffice/DocumentServer/data/certs
+          ssh $SSH_OPTS ubuntu@$EC2_IP "sudo mkdir -p $CERTS"
+          printf '%s\n' "$WC_CERT" | ssh $SSH_OPTS ubuntu@$EC2_IP "sudo tee $CERTS/tls.crt >/dev/null"
+          printf '%s\n' "$WC_KEY" | ssh $SSH_OPTS ubuntu@$EC2_IP "sudo sh -c 'umask 077; cat > $CERTS/tls.key'"
+
+      - name: Docker run ONLYOFFICE-Docs EE
+        run: |
+          ssh $SSH_OPTS ubuntu@$EC2_IP << EOF
+          set -e
+          sudo docker pull $DS_IMAGE
+          sudo docker run -itd -p 80:80 -p 443:443 -e WOPI_ENABLED=true \
+            -v /app/onlyoffice/DocumentServer/data:/var/www/onlyoffice/Data \
+            --name $CONTAINER $DS_IMAGE
+          EOF
+
+      - name: Wait for DS startup
+        run: |
+          for i in $(seq 1 60); do
+            HC=$(curl -s --max-time 10 "https://$DOMAIN/healthcheck" || true)
+            [ "$HC" = "true" ] && { echo "DS is up after $((i * 10)) s"; exit 0; }
+            sleep 10
+          done
+          echo "::warning::healthcheck is not true after 600 s (last answer: ${HC:-none})"
+
+      - name: Info about installed Package, must be ONLYOFFICE-Docs EE
+        continue-on-error: true
+        run: |
+          echo "-------------healthcheck (https://$DOMAIN)-------------"
+          curl -s "https://$DOMAIN/healthcheck"; echo
+          echo "-------------http -> https redirect-------------"
+          curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' "http://$DOMAIN/healthcheck"
+          echo "-------------TLS certificate served-------------"
+          echo | openssl s_client -connect "$DOMAIN:443" -servername "$DOMAIN" 2>/dev/null | openssl x509 -noout -subject -issuer -enddate
+          ssh $SSH_OPTS ubuntu@$EC2_IP << EOF
+          echo "-------------DS services-------------"
+          sudo docker exec $CONTAINER supervisorctl status all || true
+          echo "---------Installed packages----------"
+          sudo docker exec $CONTAINER bash -c "dpkg -l | grep onlyoffice"
+          echo "--------packageType--------"
+          sudo docker exec $CONTAINER curl -s http://127.0.0.1/info/info.json | jq | grep -i -e buildVersion -e buildNumber -e packageType
+          echo "-------------nginx ds.conf (listen / ssl)-------------"
+          sudo docker exec $CONTAINER grep -nE 'listen|ssl_certificate ' /etc/onlyoffice/documentserver/nginx/ds.conf
+          EOF
+          echo "-------------WOPI-------------"
+          curl -s "https://$DOMAIN/hosting/discovery" | tail -c 150; echo
+          echo "-------------api.js-------------"
+          curl -s -o /dev/null -w '%{http_code}\n' "https://$DOMAIN/web-apps/apps/api/documents/api.js"
+
+      - name: Check DS default services EE
+        continue-on-error: true
+        run: |
+          SSH_TARGET=ubuntu@$EC2_IP SUFFIX=EE VERSION="${{ vars.ONLYOFFICE_DEV_VERSION }}" CONTAINER=$CONTAINER \
+            bash .github/scripts/check-ds-services.sh
+
+      - name: Check healthcheck EE
+        continue-on-error: true
+        run: |
+          HC=$(curl -s "https://$DOMAIN/healthcheck" || echo "error")
+          # real TCP port curl connected to (0 = no connection), shown next to healthcheck in the dashboard
+          echo "HC_PORT_EE=$(curl -s -o /dev/null -w '%{remote_port}' "https://$DOMAIN/healthcheck" || true)" >> $GITHUB_ENV
+          echo "Healthcheck EE: $HC"
+          echo "HEALTHCHECK_EE=$HC" >> $GITHUB_ENV
+
+      - name: Check version EE
+        continue-on-error: true
+        run: |
+          SSH_TARGET=ubuntu@$EC2_IP PKG=onlyoffice-documentserver-ee SUFFIX=EE CONTAINER=$CONTAINER \
+            EXPECTED="${{ vars.ONLYOFFICE_DEV_VERSION }}-${{ vars.ONLYOFFICE_DEV_BUILD }}" \
+            bash .github/scripts/check-ds-version.sh
+
+      # curl verifies the chain and the name itself (no -k): a browser would refuse the Service Worker otherwise
+      - name: Check TLS certificate
+        continue-on-error: true
+        run: |
+          OK=false
+          CERT=$(echo | openssl s_client -connect "$DOMAIN:443" -servername "$DOMAIN" 2>/dev/null | openssl x509 -noout -subject -enddate 2>/dev/null | tr '\n' ' ')
+          if curl -sS --fail -o /dev/null "https://$DOMAIN/healthcheck"; then OK=true; fi
+          echo "TLS: $OK ($CERT)"
+          echo "TLS_OK=$OK" >> $GITHUB_ENV
+          echo "TLS_TEXT=${CERT:-no certificate}" >> $GITHUB_ENV
+
+      - name: Start ds-example EE
+        continue-on-error: true
+        run: |
+          ssh $SSH_OPTS ubuntu@$EC2_IP "sudo docker exec $CONTAINER supervisorctl start ds:example"
+          for i in $(seq 1 30); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN/example/")" = "200" ] && { echo "example is up"; exit 0; }
+            sleep 5
+          done
+          echo "::warning::example does not answer 200"
+
+      - name: Check Service Worker cache
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          DS_URL: https://${{ env.DOMAIN }}
+          OUT_DIR: sw-cache-out
+        run: node .github/scripts/dev-srv-features/sw-cache-check.js
+
+      - name: Upload Service Worker check output
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: sw-cache-check
+          path: sw-cache-out
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Documentserver logs ONLYOFFICE-Docs EE
+        if: always() && env.EC2_IP != ''
+        continue-on-error: true
+        uses: ./.github/actions/ds-logs
+        with:
+          mode: ssh-docker
+          ssh_host: ${{ env.EC2_IP }}
+          ssh_user: ubuntu
+          container: ${{ env.CONTAINER }}
+
+      - name: Check DS logs for errors EE
+        if: always() && env.EC2_IP != ''
+        continue-on-error: true
+        uses: ./.github/actions/check-ds-logs
+        with:
+          mode: ssh-docker
+          ssh_host: ${{ env.EC2_IP }}
+          ssh_user: ubuntu
+          container: ${{ env.CONTAINER }}
+          env_var: DS_LOG_ERRORS_EE
+          label: EE
+
+      - name: Final check
+        if: always()
+        env:
+          EXPECTED_VERSION: ${{ vars.ONLYOFFICE_DEV_VERSION }}-${{ vars.ONLYOFFICE_DEV_BUILD }}
+        run: bash .github/scripts/dev-srv-features/final-check.sh
+
+      - name: Save results
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p .github/workflow-results
+          python3 - << 'PYEOF'
+          import json, os
+          from datetime import datetime, timezone
+
+          def b(v): return os.environ.get(v, 'false') == 'true'
+          def n(v): return int(os.environ.get(v, '0') or '0')
+          def s(v): return os.environ.get(v, 'not set')
+
+          sw = {
+              'reg_ok': b('SW_REG_OK'), 'static_ok': b('SW_STATIC_OK'), 'docs_ok': b('SW_DOCS_OK'),
+              'fifo_ok': b('SW_FIFO_OK'), 'reopen_ok': b('SW_REOPEN_OK'), 'ok': b('SW_OK'),
+              'summary': os.environ.get('SW_SUMMARY', 'not run'),
+          }
+          # per-step table of the check, for the dashboard tooltip
+          try:
+              r = json.load(open('sw-cache-out/sw-cache-result.json'))
+              steps = (r.get('opens') or []) + [x for x in (r.get('reopen_cached'), r.get('reopen_evicted')) if x]
+              sw['steps'] = [{
+                  'label': x['label'], 'file': os.path.basename(x['file']),
+                  'parts': f"{len(x['requested_parts']) - len(x['missing_parts'])}/{len(x['requested_parts'])}",
+                  'cache': [os.path.basename(f) for f in x.get('actual_order', [])],
+                  'sw_network_doc': x['sw_network_doc'], 'sw_network_static': x['sw_network_static'],
+                  'ok': x.get('ok', False),
+              } for x in steps]
+              sw['static_total'] = (r.get('static') or {}).get('total', 0)
+          except Exception as e:
+              sw['steps'] = []
+          data = {
+              'run_date': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
+              'ee': {
+                  'healthy':        b('HEALTHCHECK_EE'),
+                  'hc_port':        os.environ.get('HC_PORT_EE', ''),
+                  'version_ok':     b('VERSION_EE_OK'),
+                  'version_actual': s('VERSION_EE_ACTUAL'),
+                  'services_ok':    b('SERVICES_EE_OK'),
+                  'services_text':  s('SERVICES_EE_TEXT'),
+                  'tls_ok':         b('TLS_OK'),
+                  'tls_text':       os.environ.get('TLS_TEXT', ''),
+                  'ds_log_errors':  n('DS_LOG_ERRORS_EE'),
+                  'ds_log_errors_text': os.environ.get('DS_LOG_ERRORS_EE_TEXT', ''),
+              },
+              'service_worker': sw,
+              'conclusion': os.environ.get('FINAL_CONCLUSION', 'failure'),
+          }
+          path = '.github/workflow-results/dev-srv-features.json'
+          with open(path, 'w') as f:
+              json.dump(data, f, indent=2, ensure_ascii=False)
+          print(f'Saved: {path}')
+          PYEOF
+
+          aws s3 cp .github/workflow-results/dev-srv-features.json \
+            s3://${{ vars.DASHBOARD_BUCKET_NAME }}/results/dev-srv-features.json \
+            --region ${{ vars.DASHBOARD_BUCKET_REGION }}
+
+      - name: Delete DNS record
+        if: always() && env.DNS_CREATED == 'true'
+        continue-on-error: true
+        run: |
+          ZONE_ID=$(aws route53 list-hosted-zones-by-name --dns-name "$DNS_ZONE" --query 'HostedZones[0].Id' --output text)
+          aws route53 change-resource-record-sets --hosted-zone-id "$ZONE_ID" --change-batch "{\"Changes\":[{\"Action\":\"DELETE\",\"ResourceRecordSet\":{\"Name\":\"$DOMAIN\",\"Type\":\"A\",\"TTL\":60,\"ResourceRecords\":[{\"Value\":\"$EC2_IP\"}]}}]}" && echo "Deleted $DOMAIN"
+
+      - name: Delete EC2 Instance
+        if: always() && env.INSTANCE_ID != ''
+        run: |
+          aws ec2 terminate-instances --instance-ids "$INSTANCE_ID"
+          aws ec2 wait instance-terminated --instance-ids "$INSTANCE_ID"
+          echo "Terminated $INSTANCE_ID"

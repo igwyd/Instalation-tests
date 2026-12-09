@@ -1,0 +1,9 @@
+{
+  "name": "dev-srv-features-checks",
+  "private": true,
+  "description": "Feature checks of dev-SRV-features.yml (Service Worker cache)",
+  "engines": { "node": ">=22.12.0" },
+  "dependencies": {
+    "puppeteer": "26.1.0"
+  }
+}

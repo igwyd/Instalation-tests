@@ -6,3 +6,4 @@ MY_README.md
 _site/
 .TEMP/
 .env
+node_modules/

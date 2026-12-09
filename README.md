@@ -18,6 +18,7 @@ Everything is scheduled on **Wednesday**. Jobs = GitHub-hosted runners the slot 
 | 13:00 | 16:00 Wed | dev-SRV-storage | 1 |
 | 13:00 | 16:00 Wed | dev-SRV-dependances | 1 |
 | 13:00 | 16:00 Wed | dev-TLS-dependencies | 1 |
+| 13:00 | 16:00 Wed | dev-SRV-features | 1 |
 | 14:00 | 17:00 Wed | dev-DB-check | 11 |
 | 15:00 | 18:00 Wed | dev-APPS-install | 20 |
 
@@ -48,7 +49,7 @@ Pre-release builds from S3 dev repo.
 | dev-Docker-DEB (Ubuntu 24.04) | [![dev-Docker-DEB](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-Docker-DEB-x64-arm64.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-Docker-DEB-x64-arm64.yml) |
 
 
-### Server checks (3 runners at the same time)
+### Server checks (4 runners at the same time)
 - dev Docker image with server tests (Scheduled every Wednesday at 16:00 UTC+3)
 
 | Test | Status |
@@ -56,6 +57,7 @@ Pre-release builds from S3 dev repo.
 | dev-SRV-storage (S3, MinIO, Azure) | [![dev-SRV-storage](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-SRV-storage.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-SRV-storage.yml) |
 | dev-SRV-dependances (Virtual Path, ActiveMQ, Redis) | [![dev-SRV-dependances](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-SRV-dependances.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-SRV-dependances.yml) |
 | dev-TLS-dependencies | [![dev-TLS-dependencies](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-TLS-dependencies.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-TLS-dependencies.yml) |
+| dev-SRV-features (Service Worker) | [![dev-SRV-features](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-SRV-features.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-SRV-features.yml) |
 
 
 ### Backend tests (11 runners at the same time)

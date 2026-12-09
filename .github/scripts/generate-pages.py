@@ -507,7 +507,7 @@ def generate_main():
         '<a class="card card-dev" href="dev.html">\n'
         '  <div class="card-label">Pre-release builds</div>\n'
         '  <div class="card-title">DEV</div>\n'
-        '  <div class="card-desc">DEB, RPM, Docker, OS (OneClickInstall),<br>Database, SRV Storage, SRV Dependances,<br>Apps install</div>\n'
+        '  <div class="card-desc">DEB, RPM, Docker, OS (OneClickInstall),<br>Database, SRV Storage, SRV Dependances,<br>SRV Features, Apps install</div>\n'
         '  <div class="card-arrow">Open →</div>\n'
         '</a>\n'
         '<a class="card card-release" href="release.html">\n'
@@ -588,6 +588,7 @@ def generate_dev():
     server_checks  = load("dev-srv-storage.json")
     dep_checks     = load("dev-srv-dependances.json")
     tls_deps       = load("dev-tls-dependencies.json")
+    srv_features   = load("dev-srv-features.json")
 
     deb_body        = pkg_table(deb_x64, "x64", node=True) + pkg_table(deb_arm64, "arm64", node=True)
     rpm_body        = pkg_table(rpm_x64, "x64", node=True) + pkg_table(rpm_arm64, "arm64", node=True)
@@ -762,6 +763,7 @@ def generate_dev():
         + section("SRV Storage (S3, MinIO, Azure)", "dev-SRV-storage.yml", "dev SRV storage", server_body)
         + section("SRV Dependances (Virtual Path, ActiveMQ, Redis)", "dev-SRV-dependances.yml", "dev SRV dependances", dep_body)
         + section("TLS Dependencies", "dev-TLS-dependencies.yml", "dev TLS dependencies", tls_body(tls_deps))
+        + section("SRV Features (Service Worker)", "dev-SRV-features.yml", "dev SRV features", srv_features_body(srv_features))
         + section("Apps install (on top of Docs)", "dev-APPS-install.yml", "dev APPS install", apps_body())
     )
     write("dev.html", page_html("DEV — ONLYOFFICE Docs Test Results", body, breadcrumb("DEV")))
@@ -904,6 +906,68 @@ def tls_body(data):
              '</tr></thead>')
     return (f'<h3>EE{date_part}</h3>\n'
             f'<table>{thead}<tbody>{"".join(rows)}</tbody></table>\n')
+
+
+def td_flag(v):
+    return f'<td class="{status(v)}">{"✅ OK" if v else "❌ FAILED"}</td>'
+
+
+def srv_features_body(data):
+    # dev-SRV-features.yml: DS EE in Docker behind HTTPS (wildcard cert) + feature checks
+    run_date = (data or {}).get("run_date", "")
+    date_part = f' <span class="date">· {escape(run_date)}</span>' if run_date else ""
+    ee = (data or {}).get("ee")
+    if ee is None:
+        server = '<tr>' + '<td class="na">—</td>' * 5 + '</tr>'
+    else:
+        tls_text = (ee.get("tls_text") or "").strip()
+        tls_tip = f' title="{escape(tls_text, quote=True)}"' if tls_text else ""
+        tls_ok = ee.get("tls_ok", False)
+        server = ('<tr>'
+                  + td_hc(ee.get("healthy", False), ee.get("hc_port"))
+                  + td_version(ee)
+                  + td_svc(ee)
+                  + f'<td class="{status(tls_ok)}"{tls_tip}>{"✅ OK" if tls_ok else "❌ FAILED"}</td>'
+                  + td_ds_errors(ee)
+                  + '</tr>')
+
+    sw = (data or {}).get("service_worker")
+    if sw is None:
+        sw_row = '<tr><td>Service Worker cache</td>' + '<td class="na">—</td>' * 5 + '</tr>'
+        steps_html = ""
+    else:
+        sw_row = ('<tr><td>Service Worker cache</td>'
+                  + td_flag(sw.get("reg_ok", False))
+                  + td_flag(sw.get("static_ok", False))
+                  + td_flag(sw.get("docs_ok", False))
+                  + td_flag(sw.get("fifo_ok", False))
+                  + td_flag(sw.get("reopen_ok", False))
+                  + '</tr>')
+        steps = sw.get("steps") or []
+        rows = []
+        for s in steps:
+            ok = s.get("ok", False)
+            rows.append(
+                f'<tr><td>{escape(s.get("label", ""))}</td><td>{escape(s.get("file", ""))}</td>'
+                f'<td>{escape(s.get("parts", ""))}</td>'
+                f'<td>{escape(" → ".join(s.get("cache") or []))}</td>'
+                f'<td>{s.get("sw_network_doc", 0)} / {s.get("sw_network_static", 0)}</td>'
+                f'<td class="{status(ok)}">{"✅" if ok else "❌"}</td></tr>')
+        steps_html = ('<details><summary>Service Worker steps'
+                      f' ({escape(sw.get("summary", ""))}, static cache: {sw.get("static_total", 0)} entries)</summary>'
+                      '<table><thead><tr><th>Step</th><th>File</th><th>Parts cached</th>'
+                      '<th>Doc cache (FIFO, oldest first)</th><th>SW→network doc / static</th><th>Result</th>'
+                      '</tr></thead><tbody>' + '\n'.join(rows) + '</tbody></table></details>\n') if rows else ""
+
+    return (f'<h3>EE — Docker, HTTPS{date_part}</h3>\n'
+            '<table><thead><tr><th>Healthcheck</th><th>Version</th><th>SVC</th>'
+            '<th>TLS certificate</th><th>DS Log Errors</th></tr></thead>'
+            f'<tbody>{server}</tbody></table>\n'
+            '<h3>Features</h3>\n'
+            '<table><thead><tr><th>Feature</th><th>SW registered</th><th>Static cached</th>'
+            '<th>Documents cached in full</th><th>Last 3 docs (FIFO)</th><th>Reopen cached / evicted</th>'
+            f'</tr></thead><tbody>{sw_row}</tbody></table>\n'
+            + steps_html)
 
 
 def generate_common():
