@@ -420,6 +420,8 @@ jobs:
         with:
           mode: docker-local
           container: onlyoffice
+          # MSSQL deadlocks come from the converter some tens of seconds after k6 ends (25 s seen, upper bound unknown)
+          quiet_seconds: '90'
 
       - name: Check DS logs for errors
         if: always()
