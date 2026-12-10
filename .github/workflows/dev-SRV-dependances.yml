@@ -108,8 +108,8 @@ jobs:
           sudo docker run -itd --network ds-network --name ds-ee-dev -e WOPI_ENABLED=true onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -261,8 +261,10 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -395,8 +397,10 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -520,8 +524,10 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -703,8 +709,10 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -914,8 +922,10 @@ jobs:
           sudo docker exec redis-cluster redis-cli -a TEst1840 -p 7000 cluster info
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -1085,8 +1095,10 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true

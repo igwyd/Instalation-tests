@@ -100,8 +100,10 @@ jobs:
           sudo docker run -itd -p 8080:80 -e WOPI_ENABLED=true --name ds-ee-dev onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ vars.AWS_DEV_SERVER_EC2_IP }}:8080/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -249,8 +251,10 @@ jobs:
           sudo docker run -itd -p 8080:80 -e WOPI_ENABLED=true --name ds-ee-dev onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ vars.AWS_DEV_SERVER_EC2_IP }}:8080/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -397,8 +401,10 @@ jobs:
           sudo docker run -itd -p 8080:80 -e WOPI_ENABLED=true --name ds-ee-dev onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ vars.AWS_DEV_SERVER_EC2_IP }}:8080/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -545,8 +551,10 @@ jobs:
           sudo docker run -itd -p 8080:80 -e WOPI_ENABLED=true --name ds-ee-dev onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ vars.AWS_DEV_SERVER_EC2_IP }}:8080/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -709,8 +717,10 @@ jobs:
           sudo docker run -itd -p 80:80 -e WOPI_ENABLED=true --name ds-ee-dev onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ vars.AWS_DEV_SERVER_EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -889,8 +899,10 @@ jobs:
           sudo docker run -itd -p 80:80 -e WOPI_ENABLED=true --name ds-ee-dev onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ vars.AWS_DEV_SERVER_EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -1030,8 +1042,10 @@ jobs:
           sudo docker run -itd -p 80:80 -e WOPI_ENABLED=true --name ds-ee-dev onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ vars.AWS_DEV_SERVER_EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -1182,8 +1196,10 @@ jobs:
           sudo docker run -itd -p 8080:80 -e WOPI_ENABLED=true --name ds-ee-dev onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ vars.AWS_DEV_SERVER_EC2_IP }}:8080/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -1333,8 +1349,10 @@ jobs:
           sudo docker run -itd -p 8080:80 -e WOPI_ENABLED=true --name ds-ee-dev onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ vars.AWS_DEV_SERVER_EC2_IP }}:8080/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -1481,8 +1499,10 @@ jobs:
           sudo docker run -itd -p 8080:80 -e WOPI_ENABLED=true --name ds-ee-dev onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ vars.AWS_DEV_SERVER_EC2_IP }}:8080/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true

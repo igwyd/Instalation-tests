@@ -132,15 +132,17 @@ jobs:
         run: |
           docker ps -a
 
-      - name: Wait for ${{ matrix.db }} DB and ONLYOFFICE to be ready
-        run: sleep 240
-
       - name: Get runner IP
         id: runner_ip
         run: |
           IP=$(ip route get 1 | awk '{print $7}')
           echo "RUNNER_IP=$IP" >> $GITHUB_ENV
           echo "Runner IP is $IP"
+
+      - name: Wait for ${{ matrix.db }} DB and ONLYOFFICE to be ready
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.RUNNER_IP }}/healthcheck
 
       - name: ADD document, dummy_end_points and license for tests
         run: |

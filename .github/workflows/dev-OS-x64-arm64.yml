@@ -204,8 +204,10 @@ jobs:
             --localscripts true
           EOF
 
-      - name: Wait for Docker install to start
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.EC2_IP }}/healthcheck
 
       - name: Get DS container ID for Docker install check
         id: ds-container

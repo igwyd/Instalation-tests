@@ -132,7 +132,9 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
 
       - name: POSTGRES_TLS Wait for DS startup
-        run: sleep 240
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.RUNNER_IP }}/healthcheck
 
       - name: POSTGRES_TLS Add example host to DS ipfilter
         continue-on-error: true
@@ -346,7 +348,9 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
 
       - name: MYSQL_TLS Wait for DS startup
-        run: sleep 240
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.RUNNER_IP }}/healthcheck
 
       - name: MYSQL_TLS Add example host to DS ipfilter
         continue-on-error: true
@@ -559,7 +563,9 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
 
       - name: MARIADB_TLS Wait for DS startup
-        run: sleep 240
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.RUNNER_IP }}/healthcheck
 
       - name: MARIADB_TLS Add example host to DS ipfilter
         continue-on-error: true
@@ -772,7 +778,9 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
 
       - name: MSSQL_TLS Wait for DS startup
-        run: sleep 240
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.RUNNER_IP }}/healthcheck
 
       - name: MSSQL_TLS Add example host to DS ipfilter
         continue-on-error: true
@@ -979,7 +987,9 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
 
       - name: REDIS_TLS Wait for DS startup
-        run: sleep 240
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.RUNNER_IP }}/healthcheck
 
       - name: REDIS_TLS Add example host to DS ipfilter
         continue-on-error: true
@@ -1221,7 +1231,9 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
 
       - name: RABBITMQ_TLS Wait for DS startup
-        run: sleep 240
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.RUNNER_IP }}/healthcheck
 
       - name: RABBITMQ_TLS Add example host to DS ipfilter
         continue-on-error: true
@@ -1529,7 +1541,9 @@ jobs:
             onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
 
       - name: ALL_TLS Wait for DS startup
-        run: sleep 240
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.RUNNER_IP }}/healthcheck
 
       - name: ALL_TLS Add example host to DS ipfilter
         continue-on-error: true

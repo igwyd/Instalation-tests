@@ -158,14 +158,13 @@ jobs:
             --name $CONTAINER $DS_IMAGE
           EOF
 
+      # Fixed pause, then one healthcheck (like the other Docker workflows): healthcheck turns true early, while AllFonts.js,
+      # presentation themes and js caches are still generated in the background. A presentation opened in that window gets 404
+      # on sdkjs/slide/themes//themes.js, and the static hash <ver>-<hash> (Service Worker scope) changes when it finishes
       - name: Wait for DS startup
-        run: |
-          for i in $(seq 1 60); do
-            HC=$(curl -s --max-time 10 "https://$DOMAIN/healthcheck" || true)
-            [ "$HC" = "true" ] && { echo "DS is up after $((i * 10)) s"; exit 0; }
-            sleep 10
-          done
-          echo "::warning::healthcheck is not true after 600 s (last answer: ${HC:-none})"
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: https://${{ env.DOMAIN }}/healthcheck
 
       - name: Info about installed Package, must be ONLYOFFICE-Docs EE
         continue-on-error: true

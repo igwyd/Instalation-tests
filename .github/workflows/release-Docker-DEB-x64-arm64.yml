@@ -87,8 +87,10 @@ jobs:
           sudo docker run -itd -p 80:80 -e WOPI_ENABLED=true --name ds-ee-release onlyoffice/documentserver-ee
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -206,8 +208,10 @@ jobs:
           sudo docker run -itd -p 80:80 -e WOPI_ENABLED=true --name ds-de-release onlyoffice/documentserver-de
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
@@ -324,8 +328,10 @@ jobs:
           sudo docker run -itd -p 80:80 -e WOPI_ENABLED=true --name ds-release onlyoffice/documentserver
           EOF
 
-      - name: Wait for DS startup 240
-        run: sleep 240
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: http://${{ env.EC2_IP }}/healthcheck
 
       - name: Add example host to DS ipfilter
         continue-on-error: true
