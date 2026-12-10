@@ -526,7 +526,7 @@ def generate_main():
         '<a class="card card-dev" href="dev.html">\n'
         '  <div class="card-label">Pre-release builds</div>\n'
         '  <div class="card-title">DEV</div>\n'
-        '  <div class="card-desc">DEB, RPM, Docker, OS (OneClickInstall),<br>Database, SRV Storage, SRV Dependances,<br>SRV Features, Apps install</div>\n'
+        '  <div class="card-desc">DEB, RPM, Docker, OS (OneClickInstall),<br>Database, SRV Storage, SRV Dependances,<br>SRV Features, Docker variables, Apps install</div>\n'
         '  <div class="card-arrow">Open →</div>\n'
         '</a>\n'
         '<a class="card card-release" href="release.html">\n'
@@ -608,6 +608,7 @@ def generate_dev():
     dep_checks     = load("dev-srv-dependances.json")
     tls_deps       = load("dev-tls-dependencies.json")
     srv_features   = load("dev-srv-features.json")
+    docker_vars    = {s: load(f"dev-docker-variables-{s}.json") for s in DOCKER_VARS_SCENARIOS}
 
     deb_body        = pkg_table(deb_x64, "x64", node=True) + pkg_table(deb_arm64, "arm64", node=True)
     rpm_body        = pkg_table(rpm_x64, "x64", node=True) + pkg_table(rpm_arm64, "arm64", node=True)
@@ -783,6 +784,7 @@ def generate_dev():
         + section("SRV Dependances (Virtual Path, ActiveMQ, Redis)", "dev-SRV-dependances.yml", "dev SRV dependances", dep_body)
         + section("TLS Dependencies", "dev-TLS-dependencies.yml", "dev TLS dependencies", tls_body(tls_deps))
         + section("SRV Features (Service Worker)", "dev-SRV-features.yml", "dev SRV features", srv_features_body(srv_features))
+        + section("Docker variables", "dev-Docker-variables.yml", "dev Docker variables", docker_vars_body(docker_vars))
         + section("Apps install (on top of Docs)", "dev-APPS-install.yml", "dev APPS install", apps_body())
     )
     write("dev.html", page_html("DEV — ONLYOFFICE Docs Test Results", body, breadcrumb("DEV")))
@@ -929,6 +931,36 @@ def tls_body(data):
 
 def td_flag(v):
     return f'<td class="{status(v)}">{"✅ OK" if v else "❌ FAILED"}</td>'
+
+
+# dev-Docker-variables.yml: one JSON per scenario (dv.py report + Save results)
+DOCKER_VARS_SCENARIOS = ["s1", "s2", "s3", "s4", "s5"]
+
+
+def docker_vars_body(by_scenario):
+    rows = []
+    for s in DOCKER_VARS_SCENARIOS:
+        d = by_scenario.get(s)
+        if d is None:
+            rows.append(f'<tr><td>{s.upper()}</td>' + '<td class="na">—</td>' * 4 + '</tr>')
+            continue
+        total, failed = d.get("total", 0), d.get("failed", 0)
+        ok = total > 0 and failed == 0
+        checks = d.get("checks") or []
+        bad = [c for c in checks if not c.get("ok")]
+        label = f'{"✅" if ok else "❌"} {total - failed}/{total}'
+        if bad:
+            lines = "\n".join(f'[{c.get("phase")}] {c.get("var")}: {c.get("check")} — expected {c.get("expected")}, '
+                               f'got {c.get("actual")}' for c in bad)
+            cell = (f'<td class="{status(ok)}"><details><summary>{label}</summary>'
+                    f'<pre class="dslog">{escape(lines)}</pre></details></td>')
+        else:
+            cell = f'<td class="{status(ok)}">{label}</td>'
+        rows.append(f'<tr><td>{s.upper()}</td><td>{escape(d.get("title", ""))}</td>{cell}'
+                    + td_ds_errors(d)
+                    + f'<td class="date">{escape(d.get("run_date", ""))}</td></tr>')
+    return ('<table><thead><tr><th>Scenario</th><th>Variables</th><th>Checks</th><th>DS Log Errors</th>'
+            '<th>Run</th></tr></thead><tbody>' + '\n'.join(rows) + '</tbody></table>\n')
 
 
 def srv_features_body(data):

@@ -1,0 +1,157 @@
+name: dev Docker variables
+
+# Environment variables of the ONLYOFFICE Docs Docker image (https://github.com/ONLYOFFICE/Docker-DocumentServer
+# #available-configuration-parameters), dev build. Each scenario starts DS with one set of variables, checks what
+# they changed (configs in the container + behaviour over HTTP: ConvertService, pages, served certificates, opening a
+# document), restarts the container (the entrypoint applies the variables again on every start) and checks again.
+# Scenarios S1-S5 run in parallel on the GitHub runner. LETS_ENCRYPT_DOMAIN / LETS_ENCRYPT_MAIL are not checked here:
+# dev-APPS-install case 16 starts DS in Docker with them (OneClickInstall --letsencryptdomain/--letsencryptmail).
+# Variables that other workflows already exercise (DB_*, AMQP_*, REDIS_* with TLS, WOPI_ENABLED, JWT_ENABLED=true +
+# JWT_SECRET) are not the goal here; deprecated aliases (POSTGRESQL_SERVER_*, RABBITMQ_SERVER_URL, ...) are skipped.
+# Checks: .github/scripts/docker-variables/dv.py; S2 compose file: dev-Docker-variables/s2-compose.yml.
+
+on:
+  # schedule:
+  #   - cron: '0 13 * * 3'  # Wednesday 16:00 UTC+3
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DS_IMAGE: onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
+  OUT_DIR: dv-out
+  DV: .github/scripts/docker-variables/dv.py
+
+jobs:
+  runner:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: s1
+            hc: http://localhost/healthcheck
+          - scenario: s2
+            hc: http://localhost/healthcheck
+            browser: true
+          - scenario: s3
+            hc: http://localhost/healthcheck
+          - scenario: s4
+            hc: https://localhost/healthcheck
+            browser: true
+          - scenario: s5
+            hc: https://localhost/healthcheck
+    name: dev Docker variables ${{ matrix.scenario }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # before anything can fail: Save results must reach S3 even then
+      - name: Configure AWS CLI
+        run: |
+          aws configure set aws_access_key_id ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws configure set aws_secret_access_key ${{ secrets.AWS_ACCESS_KEY_SECRET }}
+          aws configure set default.region us-east-1
+
+      # S2 / S4 open a document: own puppeteer of dev-SRV-features (open-doc.js finds it through NODE_PATH)
+      - name: Set up Node.js
+        if: matrix.browser
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install puppeteer
+        if: matrix.browser
+        working-directory: .github/scripts/dev-srv-features
+        run: |
+          npm ci --no-audit --no-fund
+          npx puppeteer browsers install chrome
+          echo "NODE_PATH=$GITHUB_WORKSPACE/.github/scripts/dev-srv-features/node_modules" >> $GITHUB_ENV
+
+      - name: Pull images
+        run: docker pull -q $DS_IMAGE
+
+      - name: Prepare (network, file servers, certificates)
+        run: python3 $DV prepare ${{ matrix.scenario }}
+
+      - name: Start DS
+        run: python3 $DV start ${{ matrix.scenario }}
+
+      - name: Wait for DS startup
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: ${{ matrix.hc }}
+
+      - name: Check variables (first start)
+        continue-on-error: true
+        run: python3 $DV check ${{ matrix.scenario }} first
+
+      - name: Restart DS
+        continue-on-error: true
+        run: python3 $DV restart ${{ matrix.scenario }}
+
+      - name: Wait for DS startup after restart
+        uses: ./.github/actions/wait-ds-startup
+        with:
+          url: ${{ matrix.hc }}
+
+      - name: Check variables (after restart)
+        continue-on-error: true
+        run: python3 $DV check ${{ matrix.scenario }} restart
+
+      - name: Documentserver logs
+        if: always()
+        continue-on-error: true
+        uses: ./.github/actions/ds-logs
+        with:
+          mode: docker-local
+          container: dv-ds
+
+      - name: Check DS logs for errors
+        if: always()
+        continue-on-error: true
+        uses: ./.github/actions/check-ds-logs
+        with:
+          mode: docker-local
+          container: dv-ds
+          env_var: DS_LOG_ERRORS
+          quiet_seconds: '0'
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-variables-${{ matrix.scenario }}
+          path: ${{ env.OUT_DIR }}/*.json
+          retention-days: 7
+
+      - name: Final check
+        if: always()
+        run: python3 $DV report ${{ matrix.scenario }}
+
+      - name: Save results
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p .github/workflow-results
+          python3 - << 'PYEOF'
+          import json, os
+          from datetime import datetime, timezone
+          s = '${{ matrix.scenario }}'
+          rep = os.path.join(os.environ['OUT_DIR'], f'{s}-report.json')
+          data = json.load(open(rep)) if os.path.exists(rep) else {'scenario': s, 'total': 0, 'failed': 0, 'checks': []}
+          data['run_date'] = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+          data['ds_log_errors'] = int(os.environ.get('DS_LOG_ERRORS', '0') or 0)
+          data['ds_log_errors_text'] = os.environ.get('DS_LOG_ERRORS_TEXT', '')
+          data['conclusion'] = 'success' if data['total'] and not data['failed'] else 'failure'
+          json.dump(data, open(f'.github/workflow-results/dev-docker-variables-{s}.json', 'w'), indent=1)
+          PYEOF
+          aws s3 cp .github/workflow-results/dev-docker-variables-${{ matrix.scenario }}.json \
+            s3://${{ vars.DASHBOARD_BUCKET_NAME }}/results/dev-docker-variables-${{ matrix.scenario }}.json \
+            --region ${{ vars.DASHBOARD_BUCKET_REGION }}
+
+      - name: Cleanup
+        if: always()
+        run: python3 $DV cleanup ${{ matrix.scenario }}
+

@@ -28,7 +28,8 @@ runs:
           echo "Waited ${WAIT_SECONDS} s, healthcheck is not checked (no url)"
           exit 0
         fi
-        HC=$(curl -s --max-time 10 "$HC_URL" || true)
+        # -k: only "does DS answer" matters here, not the certificate (self-signed ones in dev-Docker-variables)
+        HC=$(curl -sk --max-time 10 "$HC_URL" || true)
         if [ "$HC" = "true" ]; then
           echo "DS is up after ${WAIT_SECONDS} s: healthcheck $HC_URL = true"
         else

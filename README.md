@@ -19,12 +19,13 @@ Everything is scheduled on **Wednesday**. Jobs = GitHub-hosted runners the slot 
 | 13:00 | 16:00 Wed | dev-SRV-dependances | 1 |
 | 13:00 | 16:00 Wed | dev-TLS-dependencies | 1 |
 | 13:00 | 16:00 Wed | dev-SRV-features | 1 |
+| 13:00 | 16:00 Wed | dev-Docker-variables | 5 |
 | 14:00 | 17:00 Wed | dev-DB-check | 11 |
 | 15:00 | 18:00 Wed | dev-APPS-install | 20 |
 
 Concurrency limit for GitHub-hosted Linux runners is per account plan — 20 on Free, 40 on Pro,
 60 on Team, 500 on Enterprise. Jobs over the limit are queued, not dropped. The 11:00 slot uses
-18 of them, and its runs are long enough to still be busy at 13:00 (18 + 7 = 25), so on the Free
+18 of them, and its runs are long enough to still be busy at 13:00 (18 + 11 = 29), so on the Free
 plan part of the 13:00 slot waits in the queue.
 
 ## Develop **<!-- onlyoffice-version-start -->v10.0.5-45<!-- onlyoffice-version-end -->**
@@ -41,12 +42,13 @@ Pre-release builds from S3 dev repo.
 | dev-OS (Ubuntu 26.04, Debian 12/13, CentOS 10, RHEL 8/9/10) | [![dev-OS](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-OS-x64-arm64.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-OS-x64-arm64.yml) |
 
 
-### Docker installation (2 runners at the same time)
-- Install dev Docker image and run all tests (Scheduled every Wednesday at 16:00 UTC+3)
+### Docker installation (7 runners at the same time)
+- Install dev Docker image and run all tests; check the image environment variables (Scheduled every Wednesday at 16:00 UTC+3)
 
 | Test | x64/arm64 |
 |------|-----------|
 | dev-Docker-DEB (Ubuntu 24.04) | [![dev-Docker-DEB](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-Docker-DEB-x64-arm64.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-Docker-DEB-x64-arm64.yml) |
+| dev-Docker-variables (environment variables, x64) | [![dev-Docker-variables](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-Docker-variables.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-Docker-variables.yml) |
 
 
 ### Server checks (4 runners at the same time)
