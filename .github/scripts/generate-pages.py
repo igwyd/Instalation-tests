@@ -248,7 +248,7 @@ def pkg_table(data, arch_label, upgrade=True, node=False):
             f'<table>{thead}<tbody>' + '\n'.join(rows) + '</tbody></table>\n')
 
 
-def docker_table(data, arch_label, tags=False, node=False):
+def docker_table(data, arch_label, tags=False, node=False, ecr=False):
     run_date = (data or {}).get("run_date", "")
     date_part = f' <span class="date">· {escape(run_date)}</span>' if run_date else ""
 
@@ -256,7 +256,7 @@ def docker_table(data, arch_label, tags=False, node=False):
     if data is None:
         for label in ["EE", "DE", "CE"]:
             rows.append(f'<tr><td>{label}</td>'
-                        + '<td class="na">—</td>' * (6 if node else 5) + '</tr>')
+                        + '<td class="na">—</td>' * ((6 if node else 5) + (1 if ecr else 0)) + '</tr>')
     else:
         for key, label in [("ee", "EE"), ("de", "DE"), ("ce", "CE")]:
             ed = data.get(key, {})
@@ -270,6 +270,7 @@ def docker_table(data, arch_label, tags=False, node=False):
                 + td_ppt_breakdown(ed)
                 + td_ds_errors(ed)
                 + (td_tags(ed) if tags else '')
+                + (td_ecr(ed) if ecr else '')
                 + '</tr>'
             )
 
@@ -277,10 +278,28 @@ def docker_table(data, arch_label, tags=False, node=False):
              '<th>Edition</th><th>Healthcheck</th><th>Version</th>'
              '<th>SVC</th>' + ('<th>Node.js</th>' if node else '') +
              '<th>Puppeteer (=0)</th><th>DS Log Errors</th>'
-             + ('<th>Hub tags</th>' if tags else '') +
+             + ('<th>Hub tags</th>' if tags else '')
+             + ('<th>ECR scan</th>' if ecr else '') +
              '</tr></thead>')
     return (f'<h3>{arch_label}{date_part}</h3>\n'
             f'<table>{thead}<tbody>' + '\n'.join(rows) + '</tbody></table>\n')
+
+
+def td_ecr(data):
+    # AWS ECR (Inspector) vulnerability scan of the EE image: info only, never a pass/fail; DE/CE and old JSON without the key — «—»
+    st = data.get("ecr_status")
+    if not st:
+        return '<td class="na">—</td>'
+    if st != "ok":
+        return f'<td class="na" title="{escape(data.get("ecr_text") or "", quote=True)}">⚠ scan failed</td>'
+    crit = data.get("ecr_critical", 0) + data.get("ecr_high", 0)
+    label = f'{"✅" if crit == 0 else "❌"} {escape(data.get("ecr_text") or "")}'
+    items = data.get("ecr_list") or []
+    cls = f' class="{status(crit == 0)}"'
+    if not items:
+        return f'<td{cls}>{label}</td>'
+    return (f'<td{cls}><details><summary>{label}</summary>'
+            f'<pre class="dslog">{escape(chr(10).join(items))}</pre></details></td>')
 
 
 def td_tags(data):
@@ -592,7 +611,7 @@ def generate_dev():
 
     deb_body        = pkg_table(deb_x64, "x64", node=True) + pkg_table(deb_arm64, "arm64", node=True)
     rpm_body        = pkg_table(rpm_x64, "x64", node=True) + pkg_table(rpm_arm64, "arm64", node=True)
-    docker_deb_body = docker_table(docker_deb_x64, "x64", node=True) + docker_table(docker_deb_arm64, "arm64", node=True)
+    docker_deb_body = docker_table(docker_deb_x64, "x64", node=True, ecr=True) + docker_table(docker_deb_arm64, "arm64", node=True, ecr=True)
 
     # DB section body
     db_run_date = next((db_data[k].get("run_date", "") for _, k in DBS if db_data.get(k)), "")

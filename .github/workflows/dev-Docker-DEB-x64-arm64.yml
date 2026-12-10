@@ -463,6 +463,19 @@ jobs:
           sudo docker rmi onlyoffice/4testing-documentserver:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
           EOF
 
+      # Vulnerability scan of the EE image with AWS ECR (Inspector, scan on push): info only, nothing here fails the job.
+      # AWS_ECR_REGISTRY = AWS account id; the scan pushes its own tag ee-<version>-<arch> and deletes it at the end
+      - name: ECR vulnerability scan EE
+        continue-on-error: true
+        env:
+          IMAGE: onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}
+          TAG: ee-${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }}-${{ matrix.arch }}
+          REGISTRY: ${{ vars.AWS_ECR_REGISTRY }}
+          PLATFORM: linux/${{ matrix.arch == 'x64' && 'amd64' || 'arm64' }}
+          SUFFIX: EE
+          OUT_LIST: ecr-ee-list.tsv
+        run: bash .github/scripts/ecr-scan.sh
+
       - name: Final check
         if: always()
         run: |
@@ -626,6 +639,12 @@ jobs:
           def n(v):   return int(os.environ.get(v, '0') or '0')
           def s(v):   return os.environ.get(v, 'not set')
           def ppt_ok(failed, total): return failed == 0 and total > 0
+          def lines(path, limit=40):
+              try:
+                  with open(path, encoding='utf-8', errors='replace') as fh:
+                      return fh.read().splitlines()[:limit]
+              except OSError:
+                  return []
 
           arch = s('ARCH')
           data = {
@@ -647,6 +666,15 @@ jobs:
                   'puppeteer_wopi_failed': n('PUPPETEER_EE_WOPI_FAILED'),
                   'ds_log_errors':         n('DS_LOG_ERRORS_EE'),
                   'ds_log_errors_text':    os.environ.get('DS_LOG_ERRORS_EE_TEXT', ''),
+                  # ECR scan (info only, EE image): severities and the list of findings
+                  'ecr_status':   os.environ.get('ECR_EE_STATUS', ''),
+                  'ecr_critical': n('ECR_EE_CRITICAL'),
+                  'ecr_high':     n('ECR_EE_HIGH'),
+                  'ecr_medium':   n('ECR_EE_MEDIUM'),
+                  'ecr_low':      n('ECR_EE_LOW'),
+                  'ecr_other':    n('ECR_EE_OTHER'),
+                  'ecr_text':     os.environ.get('ECR_EE_TEXT', ''),
+                  'ecr_list':     lines('ecr-ee-list.tsv'),
                   'conclusion': 'success' if (b('HEALTHCHECK_EE') and b('VERSION_EE_OK') and b('SERVICES_EE_OK') and b('NODE_EE_OK') and ppt_ok(n('PUPPETEER_EE_FAILED'), n('PUPPETEER_EE_TOTAL')) and n('DS_LOG_ERRORS_EE') == 0) else 'failure',
               },
               'de': {
