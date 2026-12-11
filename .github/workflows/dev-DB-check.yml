@@ -36,7 +36,7 @@ jobs:
             {"db": "mssql", "db_image": "mcr.microsoft.com/mssql/server:2025-latest", "db_name": "mssqldb", "db_port": 1433, "db_type": "mssql", "db_database": "onlyoffice", "db_user": "onlyoffice", "db_pwd": "DocsDb_2026", "k6_stage_ramp": "1m:100", "k6_stage_main": "9m:100"},
             {"db": "oracle", "db_image": "container-registry.oracle.com/database/free:latest-lite", "db_name": "oracledb", "db_port": 1521, "db_type": "oracle", "db_database": "FREEPDB1", "db_user": "SYSTEM", "db_pwd": "onlyoffice", "k6_stage_ramp": "1m:100", "k6_stage_main": "9m:100"},
             {"db": "oracle-thick", "db_image": "container-registry.oracle.com/database/free:latest-lite", "db_name": "oracledb", "db_port": 1521, "db_type": "oracle", "db_database": "FREEPDB1", "db_user": "SYSTEM", "db_pwd": "onlyoffice", "k6_stage_ramp": "1m:100", "k6_stage_main": "9m:100", "oracle_thin": "false"},
-            {"db": "dameng", "db_image": "igwyd890/dameng-onlyoffice:8.1.3", "db_name": "damengdb", "db_port": 5236, "db_type": "dameng", "db_database": "onlyoffice", "db_user": "onlyoffice", "db_pwd": "Onlyoffice_2026", "k6_stage_ramp": "1m:500", "k6_stage_main": "9m:500"},
+            {"db": "dameng", "db_image": "onlyoffice/damengdb:8.1.3", "db_name": "damengdb", "db_port": 5236, "db_type": "dameng", "db_database": "onlyoffice", "db_user": "onlyoffice", "db_pwd": "Onlyoffice_2026", "k6_stage_ramp": "1m:500", "k6_stage_main": "9m:500"},
             {"db": "mariadb", "db_image": "mariadb:latest", "db_name": "mariadbdb", "db_port": 3306, "db_type": "mysql", "db_database": "onlyoffice", "db_user": "onlyoffice", "db_pwd": "onlyoffice", "k6_stage_ramp": "1m:500", "k6_stage_main": "9m:500"}
           ]
           EOF
@@ -105,6 +105,11 @@ jobs:
                 -e LD_LIBRARY_PATH=/opt/dmdbms/bin \
                 -e INSTANCE_NAME=dm8_01 \
                 ${{ matrix.db_image }}
+              # stock image has no ONLYOFFICE user and no tables: create them (as tests/damengdb in Docker-DocumentServer),
+              # the schema is taken from the DS image under test
+              CONTAINER=${{ matrix.db_name }} DS_IMAGE=onlyoffice/4testing-documentserver-ee:${{ vars.ONLYOFFICE_DEV_VERSION }}.${{ vars.ONLYOFFICE_DEV_BUILD }} \
+                DB_USER=${{ matrix.db_user }} DB_PWD=${{ matrix.db_pwd }} \
+                bash .github/scripts/dameng-init.sh
               ;;
             mariadb)
               docker run -d --network ds-network --name ${{ matrix.db_name }} \
