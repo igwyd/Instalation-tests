@@ -395,7 +395,14 @@ jobs:
         continue-on-error: true
         run: |
           echo "----------Healthcheck----------"
-          RESULT=$(curl -s http://${{ env.EC2_IP }}/healthcheck)
+          # nginx answers 502 until docservice is up, so retry (up to 5 min) until the body is "true"
+          RESULT=""
+          for i in $(seq 1 30); do
+            RESULT=$(curl -s --max-time 10 http://${{ env.EC2_IP }}/healthcheck || true)
+            [ "$RESULT" = "true" ] && break
+            echo "Attempt $i/30: healthcheck is not ready yet, retry in 10 s"
+            sleep 10
+          done
           # real TCP port curl connected to (0 = no connection), shown next to healthcheck in the dashboard
           echo "HC_PORT_NATIVE=$(curl -s -o /dev/null -w '%{remote_port}' "http://${{ env.EC2_IP }}/healthcheck" || true)" >> $GITHUB_ENV
           echo "Healthcheck result: $RESULT"
