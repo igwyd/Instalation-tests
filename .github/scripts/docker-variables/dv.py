@@ -451,9 +451,12 @@ def check_s2(R, phase, m):
           f'{jget(lj, "services.CoAuthoring.token.enable.browser")}/'
           f'{jget(lj, "services.CoAuthoring.token.enable.request.inbox")}/'
           f'{jget(lj, "services.CoAuthoring.token.enable.request.outbox")}')
-    R.add('JWT_SECRET', 'secret inbox/outbox/browser/session', 'secretTEST x4',
-          'secretTEST x4' if all(jget(lj, f'services.CoAuthoring.secret.{k}.string') == 'secretTEST'
-                                 for k in ('inbox', 'outbox', 'browser', 'session')) else 'differs')
+    # secret.browser removed from DS config (Bug 84814); Docker image may still write it (Bug 85950) - not checked
+    R.add('JWT_SECRET', 'secret inbox/outbox/session', 'secretTEST x3',
+          'secretTEST x3' if all(jget(lj, f'services.CoAuthoring.secret.{k}.string') == 'secretTEST'
+                                 for k in ('inbox', 'outbox', 'session'))
+          else 'differs: ' + ', '.join(f'{k}={jget(lj, f"services.CoAuthoring.secret.{k}.string")!r}'
+                                       for k in ('inbox', 'outbox', 'session')))
     R.add('JWT_HEADER', 'token.inbox/outbox.header, example authorizationHeader', 'AuthorizationTEST x3',
           'AuthorizationTEST x3' if (jget(lj, 'services.CoAuthoring.token.inbox.header') ==
                                      jget(lj, 'services.CoAuthoring.token.outbox.header') ==
