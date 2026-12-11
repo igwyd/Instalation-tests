@@ -104,11 +104,14 @@ jobs:
 
       - name: Start ONLYOFFICE Docs compilation
         run: |
-          # The build takes ~4 hours: run it in the background (nohup) instead of holding an SSH session.
+          # The build takes ~4 hours: run it in the background instead of holding an SSH session.
           # Full log goes to ~/build.log on the droplet, exit code to ~/build.rc
+          # Redirect the whole detached sudo, not only the build command: before, 'cd ... && nohup ... &' put the AND-list
+          # into a background subshell that kept ssh's stdout/stderr pipes open until the build ended, so ssh did not exit
+          # after the script and dropped after ~20 min with "Broken pipe" (exit 255). setsid -f: own session, returns at once
           ssh -o StrictHostKeyChecking=no root@${{ env.DROPLET_IP }} << 'EOF'
           sudo -iu builder git clone git@git.onlyoffice.com:ONLYOFFICE/build_tools.git -b ${{ vars.ONLYOFFICE_BUILDTOOLS_BRANCH }}
-          sudo -iu builder bash -c 'cd ~/build_tools/tools/linux && nohup bash -c "python3 ./automate.py; echo \$? > ~/build.rc" > ~/build.log 2>&1 < /dev/null &'
+          setsid -f sudo -iu builder bash -c 'cd ~/build_tools/tools/linux && python3 ./automate.py; echo $? > ~/build.rc' > /home/builder/build.log 2>&1 < /dev/null
           sleep 10
           tail -n 20 /home/builder/build.log
           EOF
