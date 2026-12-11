@@ -1,4 +1,4 @@
-name: Compile from source x64
+name: Compile-github
 
 on:
   workflow_dispatch:

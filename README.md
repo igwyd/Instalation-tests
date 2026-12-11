@@ -139,4 +139,5 @@ DEB/RPM/Docker-DEB run the same checks as the dev workflows (no upgrade cycle): 
 
 | Test | Status |
 |------|--------|
-| Compile from source | [![compile](https://github.com/igwyd/Instalation-tests/actions/workflows/Compile.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/Compile.yml) |
+| Compile from source (github) | [![compile-github](https://github.com/igwyd/Instalation-tests/actions/workflows/Compile-github.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/Compile-github.yml) |
+| Compile from source (gitea) | [![compile-gitea](https://github.com/igwyd/Instalation-tests/actions/workflows/Compile-gitea.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/Compile-gitea.yml) |
