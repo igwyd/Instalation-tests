@@ -102,6 +102,8 @@ Cases 1–12: within each method every architecture gets all three Docs ports; C
 | 19 | package | Debian 12 | arm64 | EE | 7070 | — (DE license added to Docs before Apps) |
 | 20 | package | CentOS 9 | x64 | CE | 8888 | — (Docs installed by hand per the helpcenter manual, SELinux enforcing; in release the package comes from the public repo) |
 
+Wildcard cases (14, 15) run `apps-ssl-setup -f <domain>` after the installer; in Docker the step first waits until the `onlyoffice-apps` container is healthy, because recreating it during the first-start DB migration breaks Apps for good (`Table 'account_links' already exists`, restart loop, no published ports).
+
 Cases 13–18: Docs already serves HTTPS on 443 for `div-apps-<case>-<run>.qa-onlyoffice.net` (`.div.qa-onlyoffice.net` for the wildcard cases; an A record created in Route53 for the run) and Apps must take the certificate over: Apps serves 443 with the same certificate, redirects HTTP to HTTPS and moves Docs to plain HTTP behind itself. The Let's Encrypt cases also check that renewal is handed over to Apps.
 
 Case 19: the Apps DE license (`APPS_LICENSE_DE`) is put into Docs right after its install; Apps EE is then installed on top and its wizard must not ask for a license (`LICENSE_REQUIRED=false`).

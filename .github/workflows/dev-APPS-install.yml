@@ -756,6 +756,20 @@ jobs:
             SETUP=apps-ssl-setup
             # Docker: not in PATH - install-Docker.sh itself runs it as bash $BASE_DIR/config/${PRODUCT}-ssl-setup
             [ "${{ matrix.method }}" = "docker" ] && CERTS=/app/onlyoffice/DocumentServer/data/certs && SETUP="bash /app/onlyoffice/config/apps-ssl-setup"
+            if [ "${{ matrix.method }}" = "docker" ]; then
+              # apps-ssl-setup recreates the Apps container, and the installer returns right after `compose up -d`, while
+              # Apps is still running its first-start DB migration. Killing it halfway leaves tables without the
+              # migration history: every next start fails with "Table 'account_links' already exists" and the container
+              # restarts forever, ports never published (release case 15, 2026-12-13: installer done 11:30:21, recreate
+              # 11:30:23). So wait until the first start has finished.
+              for i in $(seq 1 60); do
+                ST=$(ssh $SSH_OPTS $U@$EC2_IP "sudo docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}nohealth{{end}}' onlyoffice-apps 2>/dev/null" || true)
+                CODE=$(ssh $SSH_OPTS $U@$EC2_IP "curl -sk -o /dev/null -w '%{http_code}' --max-time 10 -H 'Host: $DOMAIN' https://127.0.0.1/api/2.0/settings" || true)
+                echo "Apps container health: ${ST:-none}, API on 127.0.0.1: ${CODE:-none}"
+                [ "$ST" = "healthy" ] || [ "$CODE" = "200" ] && break
+                sleep 15
+              done
+            fi
             ssh $SSH_OPTS $U@$EC2_IP "sudo $SETUP -f $DOMAIN $CERTS/tls.crt $CERTS/tls.key" && echo "WILDCARD_NOTE=true" >> $GITHUB_ENV
           else
             echo "installer found the host name behind the wildcard itself"
