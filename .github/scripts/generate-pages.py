@@ -67,6 +67,7 @@ tr:hover td { background: #f6f8fa; }
 td.ok { color: #1a7f37; }
 td.fail { color: #cf222e; }
 td.na { color: #8c959f; }
+td.warn { color: #9a6700; }
 .cards { display: flex; gap: 20px; flex-wrap: wrap; margin: 32px 0; }
 .card { flex: 1; min-width: 260px; background: white; border: 1px solid #d0d7de; border-radius: 8px; padding: 28px 24px; text-decoration: none; color: inherit; display: flex; flex-direction: column; transition: border-color 0.15s, box-shadow 0.15s; }
 .card:hover { box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
@@ -824,6 +825,26 @@ def td_uninstall(d):
             f'{"✅" if v else "❌"} {escape(d.get("uninstall_mode", ""))}</td>')
 
 
+# «Docs installed»: the installed Docs version instead of ✅. Green — the version the workflow tests
+# (X.Y.Z for release, X.Y.Z.BUILD for dev); CE in yellow when it differs - the CE release may lag behind DE/EE
+# by decision, that is not a failure; DE/EE in red. ❌ — Docs did not answer /healthcheck before Apps.
+# Results from before docs_version existed keep the plain ✅.
+def td_docs_installed(d):
+    if not d.get("docs_before_ok"):
+        return '<td class="fail">❌</td>'
+    ver, exp = d.get("docs_version", ""), d.get("docs_version_expected", "")
+    if not ver:
+        return '<td class="ok">✅</td>'
+    match = not exp or ver == exp or ver.startswith(exp + ".")
+    if match:
+        cls, tip = "ok", f"Docs {ver} = tested version {exp}"
+    elif d.get("edition") == "ce":
+        cls, tip = "warn", f"CE release {ver} lags behind the tested version {exp} (allowed: the CE release may lag behind DE/EE)"
+    else:
+        cls, tip = "fail", f"Docs {ver}, expected {exp}"
+    return f'<td class="{cls}" title="{escape(tip)}">{escape(ver)}</td>'
+
+
 def apps_body(prefix="dev-apps-"):
     # one JSON per case (<prefix><case>.json): the workflow is manual and may run only some cases
     n = len(prefix)
@@ -853,7 +874,7 @@ def apps_body(prefix="dev-apps-"):
             f'{" · manual, SELinux " + ("✅" if d.get("selinux_ok") else "❌") if d.get("docs_install") == "manual" else ""}</td>'
             f'<td>{escape(str(d.get("docs_port", "")))} → {escape(str(d.get("docs_port_after", "")))}'
             f'{" → " + escape(str(d["docs_port_restored"])) if d.get("docs_port_restored") else ""}</td>'
-            + ok("docs_before_ok")
+            + td_docs_installed(d)
             + f'<td class="{status(d.get("welcome_ok"))}" title="{escape("In the dialog: " + d.get("welcome_cmd", "") + chr(10) + "Expected: " + d.get("welcome_expected", ""))}">'
             f'{"✅" if d.get("welcome_ok") else "❌"}</td>' + ok("apps_install_ok") + ok("apps_up")
             + ok("docs_after_ok")
@@ -881,7 +902,7 @@ def apps_body(prefix="dev-apps-"):
         ("Arch", "Instance architecture: x64 (t3.xlarge) or arm64 (t4g.xlarge)"),
         ("Docs", "Docs edition (CE/DE/EE) installed first. Apps must pick the same edition. «manual» — Docs installed by hand following the helpcenter manual (without OneClickInstall-Docs, which makes SELinux httpd_t permissive): SELinux ✅ — Enforcing mode, httpd_t not permissive, after the Apps install the Docs port is labeled http_port_t and nginx has no bind denials (bug 84646). Details in the cell tooltip"),
         ("Docs port", "Docs port before Apps install → after. For packages Apps moves Docs from 80 and 8888 to 8083 (frees 80 for its openresty), other ports (8083, 7070) stay. The third value (package only) — Docs port after Apps uninstall (from the restored ds.conf), must match the first one; whether Docs answered on it — see the Uninstall column"),
-        ("Docs installed", "Docs installed via OneClickInstall-Docs (requested edition and port) and answers /healthcheck BEFORE the Apps install"),
+        ("Docs installed", "Docs installed (OneClickInstall-Docs or, for «manual», by hand; requested edition and port) and answers /healthcheck BEFORE the Apps install. The cell shows the installed Docs version (info.json): green — the tested version (release: ONLYOFFICE_RELEASE_VERSION, dev: VERSION.BUILD); yellow — CE with another version (the CE release may lag behind DE/EE, that is allowed; the smoke then checks Apps against the CE version installed); red — DE/EE with another version; ❌ — Docs does not answer /healthcheck"),
         ("Welcome", "Docs /welcome/ page: data-platform = linux/docker, no unsubstituted {{...}}, the HTML has the Apps install command with the right script for the edition (CE apps-install.sh, DE apps-developer-install.sh, EE apps-enterprise-install.sh)"),
         ("Apps install", "The Apps installer (apps-install.sh, 4testing build) exited with code 0"),
         ("Apps up", "Apps is really up: API /api/2.0/settings answers (the installer may print «Thank you» while Apps is not working)"),

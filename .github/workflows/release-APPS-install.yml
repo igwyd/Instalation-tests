@@ -551,6 +551,10 @@ jobs:
           PKGTYPE=$(echo "$INFO_JSON" | jq -r 'first(.. | objects | select(has("packageType"))) | .packageType' 2>/dev/null)
           echo "Docs packageType before Apps: ${PKGTYPE:-not found} (expected $EXPECTED_PKGTYPE)"
           echo "DOCS_PKGTYPE_BEFORE=${PKGTYPE:-not found}" >> $GITHUB_ENV
+          # the Docs version actually installed (X.Y.Z.BUILD), shown on the dashboard in «Docs installed»
+          VER=$(echo "$INFO_JSON" | jq -r 'first(.. | objects | select(has("buildVersion"))) | "\(.buildVersion).\(.buildNumber)"' 2>/dev/null)
+          echo "Docs version before Apps: ${VER:-not found}"
+          [ -n "$VER" ] && echo "DOCS_VERSION_BEFORE=$VER" >> $GITHUB_ENV
 
       # Docs installed by hand: the case only means something when SELinux really confines nginx. Enforcing and
       # httpd_t not in the local permissive list (OneClickInstall-Docs adds it there), else the case fails as vacuous.
@@ -851,10 +855,15 @@ jobs:
           # Not given when Docs got its license beforehand: if the wizard asks anyway, the smoke fails instead of papering over it
           APPS_LICENSE_KEY: ${{ matrix.docs_license == 'none' && secrets.APPS_LICENSE_EE || '' }}
         run: |
+          # The CE release may lag behind DE/EE (by decision, e.g. CE 10.0.0.169 while DE/EE are 10.0.5.55): for CE
+          # Apps has to talk to the very Docs installed here, whatever its version; the lag itself is shown on the
+          # dashboard («Docs installed» in yellow). DE/EE must be ONLYOFFICE_RELEASE_VERSION.
+          EXP="$EXPECTED_DS_VERSION"
+          [ "${{ matrix.edition }}" = "ce" ] && [ -n "$DOCS_VERSION_BEFORE" ] && EXP="$DOCS_VERSION_BEFORE"
           python3 .github/scripts/apps-install/smoke.py \
             --url "$APPS_URL" $( [ "$DOCS_SSL" = "selfsigned" ] && echo --insecure ) \
             --email "$APPS_ADMIN_EMAIL" \
-            --expected-version "$EXPECTED_DS_VERSION" \
+            --expected-version "$EXP" \
             --out out
 
       - name: Check Apps edition matches Docs
@@ -1181,7 +1190,10 @@ jobs:
               'run_date': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
               'case': int(e('CASE')), 'method': e('METHOD'), 'os_name': e('OS_NAME'), 'arch': e('ARCH'),
               'edition': e('EDITION'), 'docs_port': e('DOCS_PORT'), 'docs_port_after': e('DOCS_PORT_AFTER', ''), 'docs_port_restored': e('DOCS_PORT_RESTORED', ''),
-              'docs_before_ok': b('DOCS_BEFORE_OK'), 'welcome_ok': b('WELCOME_OK'), 'welcome_cmd': e('WELCOME_CMD', ''), 'welcome_expected': e('WELCOME_EXPECTED', ''),
+              'docs_before_ok': b('DOCS_BEFORE_OK'),
+              # installed Docs version vs the one the workflow tests (dashboard: version instead of ✅ in «Docs installed»)
+              'docs_version': e('DOCS_VERSION_BEFORE', ''), 'docs_version_expected': e('EXPECTED_DS_VERSION', ''),
+              'welcome_ok': b('WELCOME_OK'), 'welcome_cmd': e('WELCOME_CMD', ''), 'welcome_expected': e('WELCOME_EXPECTED', ''),
               'apps_install_ok': b('APPS_INSTALL_OK'), 'apps_up': b('APPS_UP'),
               'docs_after_ok': b('DOCS_AFTER_OK'),
               # docker keeps its published port, only packages promise the 80 -> 8083 move
@@ -1222,7 +1234,7 @@ jobs:
             echo
             echo "| Check | Result | Details |"
             echo "|---|---|---|"
-            echo "| Docs installed | $(r $DOCS_BEFORE_OK) | $DS_TYPE, $DOCS_URL_BEFORE/healthcheck |"
+            echo "| Docs installed | $(r $DOCS_BEFORE_OK) | $DS_TYPE ${DOCS_VERSION_BEFORE:-version not found}, $DOCS_URL_BEFORE/healthcheck |"
             echo "| Welcome page | $(r $WELCOME_OK) | data-platform=\`$WELCOME_PLATFORM\` (expected \`$EXPECTED_PLATFORM\`), command: \`$WELCOME_CMD\` (expected \`$WELCOME_EXPECTED\`) |"
             echo "| Welcome admin panel flag | $(r $WELCOME_ADMIN_PANEL_OK) | data-has-admin-panel=\`$WELCOME_ADMIN_PANEL\` (expected \`$EXPECTED_ADMIN_PANEL\`) |"
             echo "| Apps install | $(r $APPS_INSTALL_OK) | exit code $APPS_INSTALL_RC |"
