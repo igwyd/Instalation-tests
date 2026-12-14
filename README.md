@@ -100,7 +100,7 @@ Cases 1–12: within each method every architecture gets all three Docs ports; C
 | 17 | package | RHEL 10 | x64 | DE | 80 + 443 | Let's Encrypt |
 | 18 | docker | Debian 13 | arm64 | EE | 80 + 443 | self-signed |
 | 19 | package | Debian 12 | arm64 | EE | 7070 | — (DE license added to Docs before Apps) |
-| 20 | package | CentOS 9 | x64 | CE | 8888 | — (Docs installed by hand per the helpcenter manual, SELinux enforcing; dev only) |
+| 20 | package | CentOS 9 | x64 | CE | 8888 | — (Docs installed by hand per the helpcenter manual, SELinux enforcing; in release the package comes from the public repo) |
 
 Cases 13–18: Docs already serves HTTPS on 443 for `div-apps-<case>-<run>.qa-onlyoffice.net` (`.div.qa-onlyoffice.net` for the wildcard cases; an A record created in Route53 for the run) and Apps must take the certificate over: Apps serves 443 with the same certificate, redirects HTTP to HTTPS and moves Docs to plain HTTP behind itself. The Let's Encrypt cases also check that renewal is handed over to Apps.
 
@@ -128,8 +128,8 @@ DEB/RPM/Docker-DEB run the same checks as the dev workflows (no upgrade cycle): 
 |------|-----------|
 | release-Docker-DEB | [![release-Docker-DEB](https://github.com/igwyd/Instalation-tests/actions/workflows/release-Docker-DEB-x64-arm64.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/release-Docker-DEB-x64-arm64.yml) |
 
-### ONLYOFFICE Apps install (up to 19 runners, manual)
-- The release flow as a user does it: Docs from the published per-edition script (`docs-enterprise-install.sh`, `docs-developer-install.sh`, `docs-install.sh` for CE; official release packages / images, `--docsport`), then the command from the `/welcome` "Install apps" pop-up is run as written — no test branch, no 4testing repos or images. Checks are the same as in dev-APPS-install, including the HTTPS takeover (Route53 records `rapps-<case>-<run>`, same certificates), and results go to the release dashboard. Cases 1–19 are the same as in the dev table above (case 19 — a DE license put into Docs before Apps — is expected to fail on Debian arm64 until Apps supports it, and stays for the future). Triggered manually (`cases`, `cleanup`). Docs healthcheck failure prints the same diagnostics as in dev (ports, nginx, DS services, SELinux, firewall).
+### ONLYOFFICE Apps install (up to 20 runners, manual)
+- The release flow as a user does it: Docs from the published per-edition script (`docs-enterprise-install.sh`, `docs-developer-install.sh`, `docs-install.sh` for CE; official release packages / images, `--docsport`), then the command from the `/welcome` "Install apps" pop-up is run as written — no test branch, no 4testing repos or images. Checks are the same as in dev-APPS-install, including the HTTPS takeover (Route53 records `rapps-<case>-<run>`, same certificates), and results go to the release dashboard. Cases 1–20 are the same as in the dev table above (case 19 — a DE license put into Docs before Apps — is expected to fail on Debian arm64 until Apps supports it, and stays for the future; case 20 — Docs is installed by hand per the helpcenter manual from the public onlyoffice-repo, SELinux must stay enforcing and Apps must label the moved Docs port `http_port_t`, bug 84646). Triggered manually (`cases`, `cleanup`). Docs healthcheck failure prints the same diagnostics as in dev (ports, nginx, DS services, SELinux, firewall).
 
 | Test | Status |
 |------|--------|
