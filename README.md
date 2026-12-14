@@ -76,6 +76,9 @@ Pre-release builds from S3 dev repo.
 | Test | Status |
 |------|--------|
 | dev-APPS-install | [![dev-APPS-install](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-APPS-install.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-APPS-install.yml) |
+| dev-APPS-published-install | [![dev-APPS-published-install](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-APPS-published-install.yml/badge.svg?branch=main)](https://github.com/igwyd/Instalation-tests/actions/workflows/dev-APPS-published-install.yml) |
+
+`dev-APPS-published-install` (manual only, no schedule) — the same 20 cases and checks as `release-APPS-install`, but Docs is the **dev** build (as in `dev-APPS-install`: dev packages from S3 / `4testing-` images, OneClickInstall-Docs from `ONLYOFFICE_ONECLICK_BRANCH`) and Apps is the **published** one: the command from the `/welcome` pop-up as it stands, no `-gb` branch, no 4testing repos. Docs and Apps are not always released together; this shows what a user gets who puts the published Apps on a new Docs. Results go to the dev dashboard, section «Apps install (published Apps on dev Docs)» (`results/dev-published-apps-<case>.json`). Restoring Docs on uninstall is a soft check (⚠️), as in release.
 
 Cases 1–12: within each method every architecture gets all three Docs ports; CE is kept to a few cases (3, 10, 15), the rest are DE/EE. Ports 8888 and 7070 stand in for "any custom port": package install of Apps moves Docs from 80 and 8888 to 8083 and leaves 8083 and 7070 alone (8080 is among the ports Apps needs itself).
 

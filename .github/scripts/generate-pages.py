@@ -805,6 +805,7 @@ def generate_dev():
         + section("SRV Features (Service Worker)", "dev-SRV-features.yml", "dev SRV features", srv_features_body(srv_features))
         + section("Docker variables", "dev-Docker-variables.yml", "dev Docker variables", docker_vars_body(docker_vars))
         + section("Apps install (on top of Docs)", "dev-APPS-install.yml", "dev APPS install", apps_body())
+        + section("Apps install (published Apps on dev Docs)", "dev-APPS-published-install.yml", "dev APPS published install", apps_body("dev-published-apps-"))
     )
     write("dev.html", page_html("DEV — ONLYOFFICE Docs Test Results", body, breadcrumb("DEV")))
 
