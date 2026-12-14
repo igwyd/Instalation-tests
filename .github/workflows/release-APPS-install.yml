@@ -635,6 +635,22 @@ jobs:
           echo "APPS_INSTALL_RC=$RC" >> $GITHUB_ENV
           [ "$RC" = "0" ] && echo "APPS_INSTALL_OK=true" >> $GITHUB_ENV || echo "::error::Apps installer exited with $RC"
 
+      # The Apps version actually installed, shown on the dashboard in «Apps install»: packages - version-release of the
+      # onlyoffice-apps* packages (e.g. 4.0.2.599 deb, 4.0.2-644 rpm), docker - tag of the Apps image (e.g. 4.0.2.1).
+      # Recorded even when the installer failed: whatever it managed to put on the server.
+      - name: Record Apps version
+        if: always()
+        continue-on-error: true
+        run: |
+          if [ "${{ matrix.method }}" = "package" ]; then
+            V=$(ssh $SSH_OPTS $U@$EC2_IP "if command -v dpkg-query >/dev/null; then dpkg-query -W -f='\${db:Status-Abbrev} \${Version}\n' 'onlyoffice-apps*' 2>/dev/null | awk '\$1==\"ii\"{print \$2}'; else rpm -qa --qf '%{VERSION}-%{RELEASE}\n' 'onlyoffice-apps*'; fi | sort -uV | tail -1" || true)
+          else
+            IMG=$(ssh $SSH_OPTS $U@$EC2_IP "sudo docker ps -a --format '{{.Image}}' | grep -vE 'documentserver|mysql|opensearch|certbot|socat' | grep -E '/[^/]*apps[^/:]*:' | head -1" || true)
+            V=${IMG##*:}
+          fi
+          echo "Apps version: ${V:-not found}${IMG:+ (image $IMG)}"
+          [ -n "$V" ] && echo "APPS_VERSION=$V" >> $GITHUB_ENV || true
+
       # Behind a wildcard certificate the installer cannot know the portal host: it either prints "cannot be determined"
       # and keeps the internal portal address, or silently picks the wildcard's base domain (div.<zone> instead of the
       # host). Either way the user has to run apps-ssl-setup -f <domain> <crt> <key> afterwards (DocSpace-buildtools
@@ -1194,7 +1210,7 @@ jobs:
               # installed Docs version vs the one the workflow tests (dashboard: version instead of ✅ in «Docs installed»)
               'docs_version': e('DOCS_VERSION_BEFORE', ''), 'docs_version_expected': e('EXPECTED_DS_VERSION', ''),
               'welcome_ok': b('WELCOME_OK'), 'welcome_cmd': e('WELCOME_CMD', ''), 'welcome_expected': e('WELCOME_EXPECTED', ''),
-              'apps_install_ok': b('APPS_INSTALL_OK'), 'apps_up': b('APPS_UP'),
+              'apps_install_ok': b('APPS_INSTALL_OK'), 'apps_version': e('APPS_VERSION', ''), 'apps_up': b('APPS_UP'),
               'docs_after_ok': b('DOCS_AFTER_OK'),
               # docker keeps its published port, only packages promise the 80 -> 8083 move
               'docs_port_ok': b('DOCS_PORT_OK') or e('METHOD') == 'docker',
@@ -1237,7 +1253,7 @@ jobs:
             echo "| Docs installed | $(r $DOCS_BEFORE_OK) | $DS_TYPE ${DOCS_VERSION_BEFORE:-version not found}, $DOCS_URL_BEFORE/healthcheck |"
             echo "| Welcome page | $(r $WELCOME_OK) | data-platform=\`$WELCOME_PLATFORM\` (expected \`$EXPECTED_PLATFORM\`), command: \`$WELCOME_CMD\` (expected \`$WELCOME_EXPECTED\`) |"
             echo "| Welcome admin panel flag | $(r $WELCOME_ADMIN_PANEL_OK) | data-has-admin-panel=\`$WELCOME_ADMIN_PANEL\` (expected \`$EXPECTED_ADMIN_PANEL\`) |"
-            echo "| Apps install | $(r $APPS_INSTALL_OK) | exit code $APPS_INSTALL_RC |"
+            echo "| Apps install | $(r $APPS_INSTALL_OK) | exit code $APPS_INSTALL_RC, version ${APPS_VERSION:-not found} |"
             echo "| Apps is up | $(r $APPS_UP) | $APPS_URL/ |"
             echo "| Docs alive after | $(r $DOCS_AFTER_OK) | $DOCS_AFTER_URL/healthcheck |"
             if [ "${{ matrix.method }}" = "package" ]; then
