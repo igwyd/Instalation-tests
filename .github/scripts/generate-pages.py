@@ -68,6 +68,24 @@ td.ok { color: #1a7f37; }
 td.fail { color: #cf222e; }
 td.na { color: #8c959f; }
 td.warn { color: #9a6700; }
+/* hover popup with a real table instead of a plain title tooltip */
+.tip { position: relative; cursor: help; }
+.tip .tipbox { display: none; position: absolute; right: 0; top: 100%; z-index: 30; background: #fff; color: #1f2328;
+  border: 1px solid #d0d7de; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); padding: 6px 8px;
+  white-space: nowrap; font-weight: normal; text-align: left; }
+.tip:hover .tipbox { display: block; }
+.tipbox { width: max-content; max-width: 80vw; }
+.tipbox th, .tipbox td { white-space: nowrap; }
+.tipbox.wide { width: 620px; }
+.tipbox.wide td:first-child { font-weight: 600; }
+.tipbox.wide td:not(:first-child) { white-space: normal; }
+.tip.tip-l .tipbox { left: 0; right: auto; }
+.apps-table th.tip { cursor: help; }
+.apps-table th.tip .th-label { text-decoration: underline dotted #8c959f; text-underline-offset: 3px; }
+.tipbox table { width: auto; margin: 0; font-size: 12px; }
+.tipbox th { background: #f6f8fa; font-weight: 600; }
+.tipbox th, .tipbox td { padding: 3px 9px; border-bottom: 1px solid #eaecef; }
+.tipbox tr:last-child td { border-bottom: none; }
 .cards { display: flex; gap: 20px; flex-wrap: wrap; margin: 32px 0; }
 .card { flex: 1; min-width: 260px; background: white; border: 1px solid #d0d7de; border-radius: 8px; padding: 28px 24px; text-decoration: none; color: inherit; display: flex; flex-direction: column; transition: border-color 0.15s, box-shadow 0.15s; }
 .card:hover { box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
@@ -861,14 +879,63 @@ def td_docs_installed(d):
 def td_docs_alive(d):
     ver, before = d.get("docs_version_after", ""), d.get("docs_version", "")
     same = d.get("docs_same_ok", True)
-    extra = f" (before Apps: {before})" if before and ver and before != ver else ""
-    extra += chr(10) + f'Same Docs kept: {"✅" if same else "❌"} {d.get("docs_same_info", "")}'.rstrip()
-    cell = td_docs_version(d, d.get("docs_after_ok"), ver, extra)
-    if d.get("docs_after_ok") and not same:
+    alive = d.get("docs_after_ok")
+    exp = d.get("docs_version_expected", "")
+    ver_ok = not exp or (ver and (ver == exp or ver.startswith(exp + ".")))
+    mark = lambda v: "✅" if v else "❌"
+    if not alive:
+        cls, text = "fail", "❌"
+    elif not same:
         # Docs answers but is not the one Apps was installed on (JWT changed / image replaced): red, whatever its version
-        return (f'<td class="fail" title="{escape("Docs is not the same as before Apps" + extra)}">'
-                f'{escape(ver) if ver else "❌"}</td>')
-    return cell
+        cls, text = "fail", escape(ver) if ver else "❌"
+    else:
+        cell = td_docs_version(d, alive, ver)
+        cls = cell.split('class="', 1)[1].split('"', 1)[0]
+        text = escape(ver) if ver else "✅"
+    ver_state = ("matches" if ver_ok else ("lags (CE, allowed)" if d.get("edition") == "ce" else "differs")) if ver else "not recorded"
+    rows = [("/healthcheck after Apps", "true", "true" if alive else "not true", mark(alive)),
+            ("Same Docs kept", "same JWT (docker: same image)", (d.get("docs_same_info", "") or ("same" if same else "changed")), mark(same)),
+            ("Docs version", exp or "—", (ver or "not recorded") + (f' (before Apps: {before})' if before and ver and before != ver else ""),
+             "✅" if ver_ok else ("⚠️" if d.get("edition") == "ce" and ver else "❌"))]
+    return f'<td class="tip {cls}">{text}' + tipbox_table(("Check", "Expected", "Actual", ""), rows) + '</td>'
+
+
+# hover popup with a real table (cell and column-header tooltips); rows are (text, text, ...) tuples
+def tipbox_table(headers, rows, wide=False):
+    head = ''.join(f'<th>{escape(h)}</th>' for h in headers)
+    body = ''.join('<tr>' + ''.join(f'<td>{escape(str(c))}</td>' for c in r) + '</tr>' for r in rows)
+    return (f'<span class="tipbox{" wide" if wide else ""}"><table><thead><tr>{head}</tr></thead>'
+            f'<tbody>{body}</tbody></table></span>')
+
+
+# «Edition»: Docs and Apps are of the edition the case asks for. The cell tooltip is a table: what was checked,
+# expected, actual, result. Results from before edition_data existed keep the plain text tooltip.
+def td_apps_edition(d):
+    ok = d.get("apps_edition_ok")
+    e = d.get("edition_data")
+    mark = lambda v: "✅" if v else "❌"
+    if not e:
+        return (f'<td class="{status(ok)}" title="{escape(d.get("apps_edition_info", ""))}">{mark(ok)}</td>')
+    rows = []  # (check, expected, actual, ok)
+    exp_pkg = str(e.get("expected_pkgtype", ""))
+    names = {"0": "CE", "1": "EE", "2": "DE"}
+    pk = lambda v: f'{v} ({names[str(v)]})' if str(v) in names else str(v)
+    for label, key in (("Docs before Apps: packageType", "pkgtype_before"), ("Docs after Apps: packageType", "pkgtype_after")):
+        rows.append((label, pk(exp_pkg), pk(e.get(key, "")), str(e.get(key, "")) == exp_pkg))
+    lic = str(e.get("license_required", "")).lower()
+    if d.get("edition") == "ce":
+        rows.append(("Apps wizard asks for a license", "no", {"true": "yes", "false": "no"}.get(lic, lic or "not set"), lic == "false"))
+    else:
+        exp_ui, ui = str(e.get("expected_apps_ui", "")), str(e.get("apps_ui", ""))
+        rows.append(("Apps edition (Settings → Payments)", exp_ui, ui, ui.lower() == exp_ui))
+    if d.get("method") == "docker":
+        t, et = str(e.get("install_type", "")), str(e.get("expected_install_type", ""))
+        rows.append((".env INSTALLATION_TYPE", et, t, t.lower() == et.lower()))
+    if e.get("docs_license", "none") != "none":
+        rows.append((f'Docs license ({e["docs_license"].upper()}) added beforehand: wizard asks for one', "no",
+                     {"true": "yes", "false": "no"}.get(lic, lic or "not set"), lic == "false"))
+    box = tipbox_table(("Check", "Expected", "Actual", ""), [(c, x, a, mark(o)) for c, x, a, o in rows])
+    return f'<td class="tip {status(ok)}">{mark(ok)}{box}</td>'
 
 
 # «Apps install» - one column for everything about getting Apps onto the server: ✅ only when the installer exited
@@ -884,10 +951,11 @@ def td_apps_install(d):
     rc = d.get("apps_install_rc", "")
     code = d.get("apps_up_code", "")
     mark = lambda v: "✅" if v else "❌"
-    tip = (f'Installer exit code 0: {mark(inst)}{" (exit " + rc + ")" if rc and not inst else ""}'
-           + chr(10) + f'Apps on the server: {mark(installed)}{" " + ver if ver else ""}'
-           + chr(10) + f'API /api/2.0/settings answers: {mark(up)}{" (last code " + code + ")" if code and not up else ""}')
-    return f'<td class="{status(ok)}" title="{escape(tip)}">{mark(ok)}{" " + escape(ver) if ver else ""}</td>'
+    rows = [("Installer exit code", "0", (rc if rc != "" else ("0" if inst else "not 0")), mark(inst)),
+            ("Apps on the server", "packages / Apps image", ver if installed and ver else ("yes" if installed else "not found"), mark(installed)),
+            ("API /api/2.0/settings", "answers 200", ("200" if up else (code or "no answer")), mark(up))]
+    return (f'<td class="tip {status(ok)}">{mark(ok)}{" " + escape(ver) if ver else ""}'
+            + tipbox_table(("Check", "Expected", "Actual", ""), rows) + '</td>')
 
 
 def apps_body(prefix="dev-apps-"):
@@ -928,8 +996,7 @@ def apps_body(prefix="dev-apps-"):
             + (f'<td class="na">—' if d.get("method") == "docker" else
                f'<td class="{status(d.get("docs_port_ok"))}">{"✅" if d.get("docs_port_ok") else "❌"}')
             + f'{" " + escape(str(d["docs_port_after"])) if d.get("docs_port_after") else ""}</td>'
-            + f'<td class="{status(d.get("apps_edition_ok"))}" title="{escape(d.get("apps_edition_info", ""))}">'
-            f'{"✅" if d.get("apps_edition_ok") else "❌"}</td>' + td_https(d) + smoke_td
+            + td_apps_edition(d) + td_https(d) + smoke_td
             + td_uninstall(d)
             + (f'<td class="{status(d.get("cleanup_ok"))}" title="{escape(d.get("cleanup_info", ""))}">'
                f'{"✅" if d.get("cleanup_ok") else "❌"}</td>' if "cleanup_ok" in d else '<td class="na">—</td>')
@@ -937,27 +1004,67 @@ def apps_body(prefix="dev-apps-"):
         )
     if not rows:
         return '<div class="placeholder"><p>No data yet</p></div>\n'
-    # (header, tooltip) — hover text explains exactly what each check verifies
+    # (header, [(check, what exactly is verified)]) — the hover popup of every column is a table
     cols = [
-        ("#", "Case number from the table in README"),
-        ("Method", "package — Docs and Apps are installed as packages (apt/dnf); docker — as containers"),
-        ("OS", "OS of the AWS EC2 test instance"),
-        ("Arch", "Instance architecture: x64 (t3.xlarge) or arm64 (t4g.xlarge)"),
-        ("Docs", "Docs edition (CE/DE/EE) installed first. Apps must pick the same edition. «manual» — Docs installed by hand following the helpcenter manual (without OneClickInstall-Docs, which makes SELinux httpd_t permissive): SELinux ✅ — Enforcing mode, httpd_t not permissive, after the Apps install the Docs port is labeled http_port_t and nginx has no bind denials (bug 84646). Details in the cell tooltip"),
-        ("Docs port", "Docs port before Apps install → after. For packages Apps moves Docs from 80 and 8888 to 8083 (frees 80 for its openresty), other ports (8083, 7070) stay. The third value (package only) — Docs port after Apps uninstall (from the restored ds.conf), must match the first one; whether Docs answered on it — see the Uninstall column"),
-        ("Docs installed", "Docs installed (OneClickInstall-Docs or, for «manual», by hand; requested edition and port) and answers /healthcheck BEFORE the Apps install. The cell shows the installed Docs version (info.json): green — the tested version (release: ONLYOFFICE_RELEASE_VERSION, dev: VERSION.BUILD); yellow — CE with another version (the CE release may lag behind DE/EE, that is allowed; the smoke then checks Apps against the CE version installed); red — DE/EE with another version; ❌ — Docs does not answer /healthcheck"),
-        ("Welcome", "Docs /welcome/ page: data-platform = linux/docker, no unsubstituted {{...}}, the HTML has the Apps install command with the right script for the edition (CE apps-install.sh, DE apps-developer-install.sh, EE apps-enterprise-install.sh)"),
-        ("Apps install", "Apps is installed and works: (1) the Apps installer exited with code 0 (dev: apps-install.sh from the branch, 4testing build; release: the command from the /welcome pop-up); (2) Apps is really on the server — onlyoffice-apps* packages / the Apps image are there (the installer may exit 0 without installing anything, e.g. on an unsupported architecture); (3) the Apps API /api/2.0/settings answers (the installer may print «Thank you» while Apps is not working). ✅ only when all three hold; the cell tooltip shows each of them. Next to the mark — the Apps version installed: packages — version of the onlyoffice-apps* packages (deb 4.0.2.599, rpm 4.0.2-644), docker — tag of the Apps image"),
-        ("Docs alive", "Docs is alive after the Apps install: /healthcheck = true (packages — on the port from ds.conf; docker — on the published port or via /ds-vpath/). Also checked here: Apps «adopted» the same Docs instead of installing a second one or replacing it — sha256 of the JWT secret matches before and after, for docker the Docs container image also stayed the same (details in the cell tooltip). The cell shows the Docs version after Apps (info.json), the same colors as in «Docs installed»: green — the tested version, yellow — CE with another version (the CE release may lag behind DE/EE), red — DE/EE with another version or a Docs that is not the same as before (Apps changed Docs?); ❌ — Docs does not answer /healthcheck"),
-        ("Port moved", "Package only: the Docs port after the Apps install matches the expected one (80 → 8083, 8888 → 8083, otherwise unchanged). Next to it — the port Docs ended up on after the Apps install. Not checked for docker — «—»; there the port is the published port of the Docs container, or none if Apps removed the publishing and serves Docs via /ds-vpath/"),
-        ("Edition", "Docs and Apps editions match the requested one. Docs: packageType from /info/info.json (0 CE, 1 EE, 2 DE) before and after the Apps install. Apps: edition on the Settings → Payments page («You are using ONLYOFFICE DocSpace …», for DE/EE); for CE — the wizard does not ask for a license (same for cases where the license is added to Docs beforehand, e.g. 19: the Apps wizard must not ask for it). Docker — also INSTALLATION_TYPE in .env. Details in the cell tooltip"),
-        ("HTTPS takeover", "HTTPS cases only (13–18): Apps found Docs on HTTPS and took over its certificate (same fingerprint on 443), the http→https redirect works, Docs moved to HTTP, for letsencrypt — renewal (certbot --dry-run + weekly cron). Certificate type on the right; details in the cell tooltip"),
-        ("Editor + typing", "E2E in Chromium: Apps wizard → login → create smoke.docx → the editor opened (onDocumentReady, iframe from the same host) → typing the word «test». Clicking OK expands the editor screenshot"),
-        ("Uninstall", "After e2e `apps-install.sh <package|docker> --uninstall true` is run. package, deps-kept: keep dependencies, keep Docs; package, deps-removed: remove dependencies, keep Docs (cases 2, 6, 14, 17). Checked: exit code 0, Docs answers on the original address (protocol and port as before Apps), ds.conf restored byte for byte (from ds.conf.apps.bak), same JWT, no Apps packages, openresty stopped, nginx running, for HTTPS — the original certificate on 443 again. docker, docker-restore-docs (dev, installer since 2026-10-27): no questions, the original Docs container comes back; checked: exit code 0, Docs answers on the original address, no other containers, same image and JWT, published on the original port, all onlyoffice_* volumes and /app/onlyoffice/.env kept, for HTTPS — the original certificate on 443 again. docker in release (older installer): two questions (remove volumes? / keep configuration and Docs data?), 4 answer variants by case — docker-clean y/n (7, 12, 16), docker-keep-all n/y (8, 15), docker-keep-config y/y (9, 18), docker-keep-volumes n/n (10, 11); checked: exit code 0, no onlyoffice containers, volumes removed/kept and /app/onlyoffice/.env + DocumentServer/data present/absent according to the answers. ⚠️ (release, package) — Apps is removed correctly (exit code, packages, openresty, nginx, JWT), but Docs is not put back as it was (original port, ds.conf byte for byte, certificate on 443): the published Apps 4.0.2 does not restore Docs, it is a 4.1.0 feature (dev tests it), so it is a warning, not a failure. Details and the list of remaining dependencies in the cell tooltip"),
-        ("Server clean", "Docs removed, the server is clean: package — no onlyoffice-documentserver* packages and /healthcheck does not answer true (apt purge / dnf remove); docker — dev: the workflow removes all containers, volumes and /app/onlyoffice, none is left and /healthcheck does not answer true; release: no onlyoffice containers and /healthcheck does not answer true"),
-        ("Run", "Date and time the run finished (UTC)"),
+        ("#", [("Case number", "number from the table in README")]),
+        ("Method", [("package", "Docs and Apps are installed as packages (apt/dnf)"),
+                    ("docker", "Docs and Apps are installed as containers")]),
+        ("OS", [("OS", "OS of the AWS EC2 test instance")]),
+        ("Arch", [("x64", "instance t3.xlarge"), ("arm64", "instance t4g.xlarge")]),
+        ("Docs", [("Edition", "Docs edition (CE/DE/EE) installed first; Apps must pick the same one"),
+                  ("manual", "Docs installed by hand following the helpcenter manual, without OneClickInstall-Docs (it makes SELinux httpd_t permissive)"),
+                  ("manual: SELinux ✅", "Enforcing mode, httpd_t not permissive; after the Apps install the Docs port is labeled http_port_t and nginx has no bind denials (bug 84646); details in the cell tooltip")]),
+        ("Docs port", [("Before → after", "for packages Apps moves Docs from 80 and 8888 to 8083 (frees 80 for its openresty), other ports (8083, 7070) stay"),
+                       ("Third value (package only)", "Docs port after the Apps uninstall (from the restored ds.conf), must match the first one; whether Docs answered on it — see the Uninstall column")]),
+        ("Docs installed", [("Installed", "Docs installed via OneClickInstall-Docs (or by hand for «manual») with the requested edition and port"),
+                            ("/healthcheck", "Docs answers true BEFORE the Apps install; ❌ when it does not"),
+                            ("Version, green", "the tested version (release: ONLYOFFICE_RELEASE_VERSION, dev: VERSION.BUILD)"),
+                            ("Version, yellow", "CE with another version: the CE release may lag behind DE/EE, that is allowed; the smoke then checks Apps against the CE version installed"),
+                            ("Version, red", "DE/EE with another version")]),
+        ("Welcome", [("data-platform", "linux or docker, as expected for the method"),
+                     ("Placeholders", "no unsubstituted {{...}} in the /welcome/ page"),
+                     ("Install command", "the HTML has the Apps install command with the right script for the edition: CE apps-install.sh, DE apps-developer-install.sh, EE apps-enterprise-install.sh")]),
+        ("Apps install", [("Installer exit code", "the Apps installer exited with 0 (dev: apps-install.sh from the branch, 4testing build; release: the command from the /welcome pop-up)"),
+                          ("Apps on the server", "onlyoffice-apps* packages / the Apps image are there (the installer may exit 0 without installing anything, e.g. on an unsupported architecture)"),
+                          ("API", "/api/2.0/settings answers (the installer may print «Thank you» while Apps is not working)"),
+                          ("Result", "✅ only when all three hold; next to the mark — the Apps version: packages — onlyoffice-apps* version (deb 4.0.2.599, rpm 4.0.2-644), docker — tag of the Apps image")]),
+        ("Docs alive", [("/healthcheck", "Docs answers true after the Apps install (packages — on the port from ds.conf; docker — on the published port or via /ds-vpath/)"),
+                        ("Same Docs", "Apps adopted the same Docs instead of installing a second one or replacing it: sha256 of the JWT secret matches before and after; docker — the Docs container image also stayed the same"),
+                        ("Version", "the Docs version after Apps (info.json) is shown: green — the tested version, yellow — CE with another version (allowed), red — DE/EE with another version or a Docs that is not the same as before"),
+                        ("❌", "Docs does not answer /healthcheck")]),
+        ("Port moved", [("Package only", "the Docs port after the Apps install is the expected one: 80 → 8083, 8888 → 8083, otherwise unchanged"),
+                        ("Next to the mark", "the port Docs ended up on"),
+                        ("docker", "not checked («—»): the port is the published port of the Docs container, or none if Apps removed the publishing and serves Docs via /ds-vpath/")]),
+        ("Edition", [("Docs packageType", "/info/info.json before and after the Apps install: 0 CE, 1 EE, 2 DE"),
+                     ("Apps edition (DE/EE)", "Settings → Payments says «You are using ONLYOFFICE … <edition>»"),
+                     ("CE", "the Apps wizard does not ask for a license (same for cases where the license is added to Docs beforehand, e.g. 19)"),
+                     ("docker", "INSTALLATION_TYPE in .env matches the Docs edition"),
+                     ("Cell tooltip", "a table of expected / actual values")]),
+        ("HTTPS takeover", [("Certificate", "HTTPS cases only (13–18): Apps found Docs on HTTPS and took over its certificate (same fingerprint on 443)"),
+                            ("Redirect", "http → https works"),
+                            ("Docs", "moved to HTTP behind Apps"),
+                            ("Let's Encrypt", "renewal handed over (certbot --dry-run + weekly cron)"),
+                            ("Right of the mark", "the certificate type; details in the cell tooltip")]),
+        ("Editor + typing", [("Docs version", "Apps reports the Docs version it talks to (/api/2.0/files/docservice): the tested one, for CE the installed one"),
+                             ("Wizard → login", "Apps wizard (license, if asked) and login in Chromium"),
+                             ("Document", "create smoke.docx → the editor opened (onDocumentReady, iframe from the same host)"),
+                             ("Typing", "the word «test» is typed; clicking OK expands the editor screenshot")]),
+        ("Uninstall", [("Command", "after the e2e: apps-install.sh <package|docker> --uninstall true; package modes: deps-kept (keep dependencies, keep Docs), deps-removed (remove dependencies, keep Docs; cases 2, 6, 14, 17)"),
+                       ("package, must hold", "exit code 0, no Apps packages, openresty stopped, nginx running, same JWT"),
+                       ("package, Docs restored", "Docs answers on the original address, ds.conf byte for byte (from ds.conf.apps.bak), HTTPS — the original certificate on 443. ⚠️ in release: Apps 4.0.2 does not restore Docs (a 4.1.0 feature, dev tests it) — a warning, not a failure"),
+                       ("docker-restore-docs (dev)", "no questions, the original Docs container comes back: exit code 0, Docs answers on the original address, no other containers, same image and JWT, published on the original port, all onlyoffice_* volumes and /app/onlyoffice/.env kept, HTTPS — the original certificate"),
+                       ("docker (release)", "the older installer asks two questions (remove volumes? / keep configuration and Docs data?), 4 variants: docker-clean y/n (7, 12, 16), docker-keep-all n/y (8, 15), docker-keep-config y/y (9, 18), docker-keep-volumes n/n (10, 11); checked: exit code 0, no onlyoffice containers, volumes and /app/onlyoffice/.env + DocumentServer/data present/absent according to the answers"),
+                       ("Cell tooltip", "details and the list of remaining dependencies")]),
+        ("Server clean", [("package", "no onlyoffice-documentserver* packages (apt purge / dnf remove) and /healthcheck does not answer true"),
+                          ("docker, dev", "the workflow removes all containers, volumes and /app/onlyoffice: none is left, /healthcheck does not answer true"),
+                          ("docker, release", "no onlyoffice containers and /healthcheck does not answer true")]),
+        ("Run", [("Date", "date and time the run finished (UTC)")]),
     ]
-    thead = ''.join(f'<th title="{escape(t)}">{h}</th>' if t else f'<th>{h}</th>' for h, t in cols)
+    half = len(cols) // 2
+    thead = ''.join(
+        f'<th class="tip {"tip-l" if i < half else "tip-r"}"><span class="th-label">{h}</span>'
+        + tipbox_table(("Check", "What is verified"), rows, wide=True) + '</th>'
+        for i, (h, rows) in enumerate(cols))
     return (f'<table class="apps-table"><thead><tr>{thead}</tr></thead><tbody>'
             + '\n'.join(rows) + '</tbody></table>\n')
 

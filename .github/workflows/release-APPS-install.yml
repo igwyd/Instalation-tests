@@ -1233,6 +1233,14 @@ jobs:
               'docs_port_ok': b('DOCS_PORT_OK') or e('METHOD') == 'docker',
               'docs_same_ok': b('DOCS_SAME_OK'), 'docs_same_info': e('DOCS_SAME_INFO', ''),
               'apps_edition_ok': b('APPS_EDITION_OK'), 'apps_edition_info': e('APPS_EDITION_INFO', ''),
+              # what the edition check compared, for the table in the dashboard tooltip
+              'edition_data': {
+                  'pkgtype_before': e('DOCS_PKGTYPE_BEFORE', ''), 'pkgtype_after': e('DOCS_PKGTYPE_AFTER', ''),
+                  'expected_pkgtype': e('EXPECTED_PKGTYPE', ''), 'apps_ui': e('APPS_UI_EDITION', ''),
+                  'expected_apps_ui': e('EXPECTED_APPS_UI', ''), 'license_required': e('LICENSE_REQUIRED', ''),
+                  'install_type': e('APPS_INSTALL_TYPE', ''), 'expected_install_type': e('DS_TYPE', ''),
+                  'docs_license': e('DOCS_LICENSE', 'none'),
+              },
               'smoke_ok': b('SMOKE_OK'), 'smoke_info': e('SMOKE_INFO', ''),
               'screenshot': e('SHOT', ''),
               'uninstall_ok': b('UNINSTALL_OK'), 'uninstall_mode': e('UNINSTALL_MODE', ''), 'uninstall_info': e('UNINSTALL_INFO', ''),
