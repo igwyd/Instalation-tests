@@ -241,7 +241,7 @@ jobs:
         run: |
           for v in DOCS_BEFORE_OK WELCOME_OK WELCOME_ADMIN_PANEL_OK APPS_INSTALL_OK APPS_UP \
                    DOCS_AFTER_OK DOCS_PORT_OK DOCS_SAME_OK SMOKE_OK APPS_EDITION_OK \
-                   HTTPS_DETECTED_OK HTTPS_CERT_SAME_OK HTTPS_REDIRECT_OK DOCS_DEMOTED_OK LE_RENEW_OK WILDCARD_NOTE UNINSTALL_OK CLEANUP_OK SELINUX_OK; do
+                   HTTPS_DETECTED_OK HTTPS_CERT_SAME_OK HTTPS_REDIRECT_OK DOCS_DEMOTED_OK LE_RENEW_OK WILDCARD_NOTE UNINSTALL_OK UNINSTALL_RESTORE_OK CLEANUP_OK SELINUX_OK; do
             echo "$v=false" >> "$GITHUB_ENV"
           done
           for v in WELCOME_PLATFORM WELCOME_ADMIN_PANEL WELCOME_CMD WELCOME_EXPECTED APPS_INSTALL_RC DOCS_PORT_AFTER \
@@ -922,6 +922,12 @@ jobs:
       #   deps-removed - answers "Y" (remove dependencies) and "N" (keep Docs); Docs must survive it
       # Cases 2, 6, 14, 17 take deps-removed (DEB and RPM, x64 and arm64, with and without HTTPS), the rest deps-kept.
       # ds.conf.apps.bak is the installer's own backup.
+      # Two levels of checks. Hard (UNINSTALL_OK, fails the job): exit code 0, Apps packages gone, OpenResty stopped,
+      # nginx of Docs runs, same JWT. Soft (UNINSTALL_RESTORE_OK, only shown as ⚠️ on the dashboard): Docs is put back
+      # as it was - original port answers, ds.conf byte for byte, HTTPS certificate on 443. The published Apps (4.0.2)
+      # does not do that: it has no ds.conf.apps.bak and no common/preserve-docs.sh, restoring Docs is a feature of
+      # Apps 4.1.0 (DocSpace-buildtools release/v4.1.0, which dev-APPS-install tests). Once 4.1.0 is published the
+      # soft checks pass on their own; to make them fail the job again, add UNINSTALL_RESTORE_OK to the Final check.
       - name: Uninstall Apps, keep Docs
         if: matrix.method == 'package'
         continue-on-error: true
@@ -940,7 +946,7 @@ jobs:
           EOF
           RC=$(ssh $SSH_OPTS $U@$EC2_IP 'cat /opt/apps-test/apps-uninstall.rc')
           ssh $SSH_OPTS $U@$EC2_IP 'tail -n 40 /opt/apps-test/apps-uninstall.out'
-          OK=true
+          OK=true; RESTORE=true
           INFO="$MODE, uninstall exit $RC, ds.conf.apps.bak before: $BAK"
           [ "$RC" = "0" ] || OK=false
 
@@ -951,12 +957,12 @@ jobs:
             sleep 10
           done
           INFO="$INFO; $DOCS_URL_BEFORE/healthcheck=${HC:-none}"
-          [ "$HC" = "true" ] || OK=false
+          [ "$HC" = "true" ] || RESTORE=false
 
           # the original ds.conf is back, byte for byte (ports and TLS lines come with it)
           CONF_SHA=$(ssh $SSH_OPTS $U@$EC2_IP "sudo sha256sum /etc/onlyoffice/documentserver/nginx/ds.conf" | cut -c1-16)
           INFO="$INFO; ds.conf $( [ -n "$CONF_SHA" ] && [ "$CONF_SHA" = "$DS_CONF_SHA_BEFORE" ] && echo restored || echo "DIFFERS ($DS_CONF_SHA_BEFORE -> ${CONF_SHA:-none})" )"
-          [ -n "$CONF_SHA" ] && [ "$CONF_SHA" = "$DS_CONF_SHA_BEFORE" ] || OK=false
+          [ -n "$CONF_SHA" ] && [ "$CONF_SHA" = "$DS_CONF_SHA_BEFORE" ] || RESTORE=false
           # the port Docs is back on, the same way as DOCS_PORT_AFTER - the third value of the dashboard's Docs port
           PORT_R=$(ssh $SSH_OPTS $U@$EC2_IP "sudo grep -oP '^\s*listen\s+(\S*:)?\K\d+' /etc/onlyoffice/documentserver/nginx/ds.conf | head -1" || true)
           echo "DOCS_PORT_RESTORED=${PORT_R:-?}" >> $GITHUB_ENV
@@ -982,11 +988,13 @@ jobs:
           if [ "$DOCS_SSL" != "none" ]; then
             FP=$(echo | openssl s_client -connect "$EC2_IP:443" -servername "$DOMAIN" 2>/dev/null | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2)
             INFO="$INFO; cert on 443 $( [ -n "$FP" ] && [ "$FP" = "$DOCS_CERT_BEFORE" ] && echo same || echo "DIFFERS (${FP:-none})" )"
-            [ -n "$FP" ] && [ "$FP" = "$DOCS_CERT_BEFORE" ] || OK=false
+            [ -n "$FP" ] && [ "$FP" = "$DOCS_CERT_BEFORE" ] || RESTORE=false
           fi
+          [ "$RESTORE" = "true" ] || INFO="$INFO; Docs NOT restored to its state before Apps (Apps 4.0.2 does not do it, it is a 4.1.0 feature)"
           echo "$INFO"
           echo "UNINSTALL_INFO=$INFO" >> $GITHUB_ENV
           echo "UNINSTALL_OK=$OK" >> $GITHUB_ENV
+          echo "UNINSTALL_RESTORE_OK=$RESTORE" >> $GITHUB_ENV
 
       # Everything checked: remove Docs too, to leave the server clean (the same purge/remove as in dev-DEB/RPM)
       - name: Remove Docs package
@@ -1219,6 +1227,8 @@ jobs:
               'smoke_ok': b('SMOKE_OK'), 'smoke_info': e('SMOKE_INFO', ''),
               'screenshot': e('SHOT', ''),
               'uninstall_ok': b('UNINSTALL_OK'), 'uninstall_mode': e('UNINSTALL_MODE', ''), 'uninstall_info': e('UNINSTALL_INFO', ''),
+              # package only: is Docs put back as it was (soft check, see the uninstall step)
+              **({'uninstall_restore_ok': b('UNINSTALL_RESTORE_OK')} if e('METHOD') == 'package' else {}),
               'cleanup_ok': b('CLEANUP_OK'), 'cleanup_info': e('CLEANUP_INFO', ''),
               'ssl': e('SSL'), 'docs_license': e('DOCS_LICENSE', 'none'), 'docs_install': e('DOCS_INSTALL', 'oneclick'),
           }
@@ -1264,7 +1274,11 @@ jobs:
             echo "| Same Docs kept | $(r $DOCS_SAME_OK) | $DOCS_SAME_INFO |"
             echo "| Apps edition = Docs edition | $(r $APPS_EDITION_OK) | $APPS_EDITION_INFO |"
             echo "| Smoke: document opens in this Docs | $(r $SMOKE_OK) | $SMOKE_INFO |"
-            echo "| Uninstall Apps ($UNINSTALL_MODE) | $(r $UNINSTALL_OK) | $UNINSTALL_INFO |"
+            if [ "${{ matrix.method }}" = "package" ] && [ "$UNINSTALL_OK" = "true" ] && [ "$UNINSTALL_RESTORE_OK" != "true" ]; then
+              echo "| Uninstall Apps ($UNINSTALL_MODE) | ⚠️ | $UNINSTALL_INFO |"
+            else
+              echo "| Uninstall Apps ($UNINSTALL_MODE) | $(r $UNINSTALL_OK) | $UNINSTALL_INFO |"
+            fi
             echo "| Docs removed, server clean | $(r $CLEANUP_OK) | $CLEANUP_INFO |"
             [ "$DOCS_INSTALL" = "manual" ] && echo "| SELinux: strict, Docs port labelled by Apps | $(r $SELINUX_OK) | $SELINUX_INFO |"
             if [ "$DOCS_SSL" != "none" ]; then
