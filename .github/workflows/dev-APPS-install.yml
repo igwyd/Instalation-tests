@@ -1309,13 +1309,13 @@ jobs:
             echo "| Welcome admin panel flag | $(r $WELCOME_ADMIN_PANEL_OK) | data-has-admin-panel=\`$WELCOME_ADMIN_PANEL\` (expected \`$EXPECTED_ADMIN_PANEL\`) |"
             APPS_ALL=false; [ "$APPS_INSTALL_OK" = "true" ] && [ "$APPS_INSTALLED" = "true" ] && [ "$APPS_UP" = "true" ] && APPS_ALL=true
             echo "| Apps install | $(r $APPS_ALL) | installer exit code $APPS_INSTALL_RC; Apps on the server: $( [ "$APPS_INSTALLED" = "true" ] && echo "yes, version $APPS_VERSION" || echo "NO (no onlyoffice-apps* packages / Apps image)" ); API $APPS_URL/api/2.0/settings: $( [ "$APPS_UP" = "true" ] && echo up || echo "not up (last code ${APPS_UP_CODE})" ) |"
-            echo "| Docs alive after | $(r $DOCS_AFTER_OK) | $DOCS_AFTER_URL/healthcheck, version ${DOCS_VERSION_AFTER:-not found} (before Apps: ${DOCS_VERSION_BEFORE:-not found}) |"
+            DOCS_ALL=false; [ "$DOCS_AFTER_OK" = "true" ] && [ "$DOCS_SAME_OK" = "true" ] && DOCS_ALL=true
+            echo "| Docs alive after | $(r $DOCS_ALL) | $DOCS_AFTER_URL/healthcheck: $( [ "$DOCS_AFTER_OK" = "true" ] && echo true || echo "NOT true" ); same Docs kept: $DOCS_SAME_INFO; version ${DOCS_VERSION_AFTER:-not found} (before Apps: ${DOCS_VERSION_BEFORE:-not found}) |"
             if [ "${{ matrix.method }}" = "package" ]; then
               echo "| Docs port after | $(r $DOCS_PORT_OK) | $DOCS_PORT → $DOCS_PORT_AFTER (expected $EXPECTED_DOCS_PORT_AFTER) |"
             else
               echo "| Docs port after | ➖ | $DOCS_PORT → $DOCS_PORT_AFTER (docker: not checked, Apps may proxy Docs under /ds-vpath/) |"
             fi
-            echo "| Same Docs kept | $(r $DOCS_SAME_OK) | $DOCS_SAME_INFO |"
             echo "| Apps edition = Docs edition | $(r $APPS_EDITION_OK) | $APPS_EDITION_INFO |"
             echo "| Smoke: document opens in this Docs | $(r $SMOKE_OK) | $SMOKE_INFO |"
             echo "| Uninstall Apps ($UNINSTALL_MODE) | $(r $UNINSTALL_OK) | $UNINSTALL_INFO |"

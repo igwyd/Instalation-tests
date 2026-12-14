@@ -854,13 +854,21 @@ def td_docs_installed(d):
     return td_docs_version(d, d.get("docs_before_ok"), d.get("docs_version", ""))
 
 
-# «Docs alive»: Docs answers /healthcheck after the Apps install AND is still the expected version (Apps must not
-# replace it): the version instead of ✅ - green = tested version, yellow = lagging CE, red = other version of DE/EE;
-# ❌ - Docs does not answer
+# «Docs alive»: after the Apps install Docs (1) answers /healthcheck, (2) is the very same Docs Apps was put on top
+# of - JWT secret unchanged, for docker also the same image - and (3) is still the expected version. The version is
+# shown instead of ✅: green = tested version, yellow = lagging CE, red = other version of DE/EE or a replaced Docs;
+# ❌ - Docs does not answer. Results from before docs_same_ok was merged here keep their own flag.
 def td_docs_alive(d):
     ver, before = d.get("docs_version_after", ""), d.get("docs_version", "")
+    same = d.get("docs_same_ok", True)
     extra = f" (before Apps: {before})" if before and ver and before != ver else ""
-    return td_docs_version(d, d.get("docs_after_ok"), ver, extra)
+    extra += chr(10) + f'Same Docs kept: {"✅" if same else "❌"} {d.get("docs_same_info", "")}'.rstrip()
+    cell = td_docs_version(d, d.get("docs_after_ok"), ver, extra)
+    if d.get("docs_after_ok") and not same:
+        # Docs answers but is not the one Apps was installed on (JWT changed / image replaced): red, whatever its version
+        return (f'<td class="fail" title="{escape("Docs is not the same as before Apps" + extra)}">'
+                f'{escape(ver) if ver else "❌"}</td>')
+    return cell
 
 
 # «Apps install» - one column for everything about getting Apps onto the server: ✅ only when the installer exited
@@ -920,8 +928,6 @@ def apps_body(prefix="dev-apps-"):
             + (f'<td class="na">—' if d.get("method") == "docker" else
                f'<td class="{status(d.get("docs_port_ok"))}">{"✅" if d.get("docs_port_ok") else "❌"}')
             + f'{" " + escape(str(d["docs_port_after"])) if d.get("docs_port_after") else ""}</td>'
-            + f'<td class="{status(d.get("docs_same_ok"))}" title="{escape(d.get("docs_same_info", ""))}">'
-            f'{"✅" if d.get("docs_same_ok") else "❌"}</td>'
             + f'<td class="{status(d.get("apps_edition_ok"))}" title="{escape(d.get("apps_edition_info", ""))}">'
             f'{"✅" if d.get("apps_edition_ok") else "❌"}</td>' + td_https(d) + smoke_td
             + td_uninstall(d)
@@ -942,9 +948,8 @@ def apps_body(prefix="dev-apps-"):
         ("Docs installed", "Docs installed (OneClickInstall-Docs or, for «manual», by hand; requested edition and port) and answers /healthcheck BEFORE the Apps install. The cell shows the installed Docs version (info.json): green — the tested version (release: ONLYOFFICE_RELEASE_VERSION, dev: VERSION.BUILD); yellow — CE with another version (the CE release may lag behind DE/EE, that is allowed; the smoke then checks Apps against the CE version installed); red — DE/EE with another version; ❌ — Docs does not answer /healthcheck"),
         ("Welcome", "Docs /welcome/ page: data-platform = linux/docker, no unsubstituted {{...}}, the HTML has the Apps install command with the right script for the edition (CE apps-install.sh, DE apps-developer-install.sh, EE apps-enterprise-install.sh)"),
         ("Apps install", "Apps is installed and works: (1) the Apps installer exited with code 0 (dev: apps-install.sh from the branch, 4testing build; release: the command from the /welcome pop-up); (2) Apps is really on the server — onlyoffice-apps* packages / the Apps image are there (the installer may exit 0 without installing anything, e.g. on an unsupported architecture); (3) the Apps API /api/2.0/settings answers (the installer may print «Thank you» while Apps is not working). ✅ only when all three hold; the cell tooltip shows each of them. Next to the mark — the Apps version installed: packages — version of the onlyoffice-apps* packages (deb 4.0.2.599, rpm 4.0.2-644), docker — tag of the Apps image"),
-        ("Docs alive", "Docs is alive after the Apps install: /healthcheck = true (packages — on the port from ds.conf; docker — on the published port or via /ds-vpath/). The cell shows the Docs version after Apps (info.json), the same colors as in «Docs installed»: green — the tested version, yellow — CE with another version (the CE release may lag behind DE/EE), red — DE/EE with another version (Apps changed Docs?); ❌ — Docs does not answer /healthcheck"),
+        ("Docs alive", "Docs is alive after the Apps install: /healthcheck = true (packages — on the port from ds.conf; docker — on the published port or via /ds-vpath/). Also checked here: Apps «adopted» the same Docs instead of installing a second one or replacing it — sha256 of the JWT secret matches before and after, for docker the Docs container image also stayed the same (details in the cell tooltip). The cell shows the Docs version after Apps (info.json), the same colors as in «Docs installed»: green — the tested version, yellow — CE with another version (the CE release may lag behind DE/EE), red — DE/EE with another version or a Docs that is not the same as before (Apps changed Docs?); ❌ — Docs does not answer /healthcheck"),
         ("Port moved", "Package only: the Docs port after the Apps install matches the expected one (80 → 8083, 8888 → 8083, otherwise unchanged). Next to it — the port Docs ended up on after the Apps install. Not checked for docker — «—»; there the port is the published port of the Docs container, or none if Apps removed the publishing and serves Docs via /ds-vpath/"),
-        ("Same Docs", "Apps «adopted» the same Docs instead of installing a second one: sha256 of the JWT secret matches before and after; for docker the Docs container image also stayed the same (not replaced)"),
         ("Edition", "Docs and Apps editions match the requested one. Docs: packageType from /info/info.json (0 CE, 1 EE, 2 DE) before and after the Apps install. Apps: edition on the Settings → Payments page («You are using ONLYOFFICE DocSpace …», for DE/EE); for CE — the wizard does not ask for a license (same for cases where the license is added to Docs beforehand, e.g. 19: the Apps wizard must not ask for it). Docker — also INSTALLATION_TYPE in .env. Details in the cell tooltip"),
         ("HTTPS takeover", "HTTPS cases only (13–18): Apps found Docs on HTTPS and took over its certificate (same fingerprint on 443), the http→https redirect works, Docs moved to HTTP, for letsencrypt — renewal (certbot --dry-run + weekly cron). Certificate type on the right; details in the cell tooltip"),
         ("Editor + typing", "E2E in Chromium: Apps wizard → login → create smoke.docx → the editor opened (onDocumentReady, iframe from the same host) → typing the word «test». Clicking OK expands the editor screenshot"),
