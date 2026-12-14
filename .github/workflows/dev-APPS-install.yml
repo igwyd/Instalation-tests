@@ -811,6 +811,10 @@ jobs:
           PKGTYPE=$(echo "$INFO_JSON" | jq -r 'first(.. | objects | select(has("packageType"))) | .packageType' 2>/dev/null)
           echo "Docs packageType after Apps: ${PKGTYPE:-not found} (expected $EXPECTED_PKGTYPE)"
           echo "DOCS_PKGTYPE_AFTER=${PKGTYPE:-not found}" >> $GITHUB_ENV
+          # the Docs version after Apps (same info.json as above), shown on the dashboard in «Docs alive»: Apps must not change it
+          VER=$(echo "$INFO_JSON" | jq -r 'first(.. | objects | select(has("buildVersion"))) | "\(.buildVersion).\(.buildNumber)"' 2>/dev/null)
+          echo "Docs version after Apps: ${VER:-not found} (before: ${DOCS_VERSION_BEFORE:-not found})"
+          [ -n "$VER" ] && echo "DOCS_VERSION_AFTER=$VER" >> $GITHUB_ENV
           {
             echo "DOCS_PORT_AFTER=$PORT"
             echo "DOCS_AFTER_URL=$URL"
@@ -1261,7 +1265,7 @@ jobs:
               'welcome_ok': b('WELCOME_OK'), 'welcome_cmd': e('WELCOME_CMD', ''), 'welcome_expected': e('WELCOME_EXPECTED', ''),
               'apps_install_ok': b('APPS_INSTALL_OK'), 'apps_installed': b('APPS_INSTALLED'), 'apps_version': e('APPS_VERSION', ''),
               'apps_up': b('APPS_UP'), 'apps_up_code': e('APPS_UP_CODE', ''), 'apps_install_rc': e('APPS_INSTALL_RC', ''),
-              'docs_after_ok': b('DOCS_AFTER_OK'),
+              'docs_after_ok': b('DOCS_AFTER_OK'), 'docs_version_after': e('DOCS_VERSION_AFTER', ''),
               # docker keeps its published port, only packages promise the 80 -> 8083 move
               'docs_port_ok': b('DOCS_PORT_OK') or e('METHOD') == 'docker',
               'docs_same_ok': b('DOCS_SAME_OK'), 'docs_same_info': e('DOCS_SAME_INFO', ''),
@@ -1305,7 +1309,7 @@ jobs:
             echo "| Welcome admin panel flag | $(r $WELCOME_ADMIN_PANEL_OK) | data-has-admin-panel=\`$WELCOME_ADMIN_PANEL\` (expected \`$EXPECTED_ADMIN_PANEL\`) |"
             APPS_ALL=false; [ "$APPS_INSTALL_OK" = "true" ] && [ "$APPS_INSTALLED" = "true" ] && [ "$APPS_UP" = "true" ] && APPS_ALL=true
             echo "| Apps install | $(r $APPS_ALL) | installer exit code $APPS_INSTALL_RC; Apps on the server: $( [ "$APPS_INSTALLED" = "true" ] && echo "yes, version $APPS_VERSION" || echo "NO (no onlyoffice-apps* packages / Apps image)" ); API $APPS_URL/api/2.0/settings: $( [ "$APPS_UP" = "true" ] && echo up || echo "not up (last code ${APPS_UP_CODE})" ) |"
-            echo "| Docs alive after | $(r $DOCS_AFTER_OK) | $DOCS_AFTER_URL/healthcheck |"
+            echo "| Docs alive after | $(r $DOCS_AFTER_OK) | $DOCS_AFTER_URL/healthcheck, version ${DOCS_VERSION_AFTER:-not found} (before Apps: ${DOCS_VERSION_BEFORE:-not found}) |"
             if [ "${{ matrix.method }}" = "package" ]; then
               echo "| Docs port after | $(r $DOCS_PORT_OK) | $DOCS_PORT → $DOCS_PORT_AFTER (expected $EXPECTED_DOCS_PORT_AFTER) |"
             else

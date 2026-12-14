@@ -834,10 +834,10 @@ def td_uninstall(d):
 # (X.Y.Z for release, X.Y.Z.BUILD for dev); CE in yellow when it differs - the CE release may lag behind DE/EE
 # by decision, that is not a failure; DE/EE in red. ❌ — Docs did not answer /healthcheck before Apps.
 # Results from before docs_version existed keep the plain ✅.
-def td_docs_installed(d):
-    if not d.get("docs_before_ok"):
+def td_docs_version(d, alive, ver, extra=""):
+    if not alive:
         return '<td class="fail">❌</td>'
-    ver, exp = d.get("docs_version", ""), d.get("docs_version_expected", "")
+    exp = d.get("docs_version_expected", "")
     if not ver:
         return '<td class="ok">✅</td>'
     match = not exp or ver == exp or ver.startswith(exp + ".")
@@ -847,7 +847,20 @@ def td_docs_installed(d):
         cls, tip = "warn", f"CE release {ver} lags behind the tested version {exp} (allowed: the CE release may lag behind DE/EE)"
     else:
         cls, tip = "fail", f"Docs {ver}, expected {exp}"
-    return f'<td class="{cls}" title="{escape(tip)}">{escape(ver)}</td>'
+    return f'<td class="{cls}" title="{escape(tip + extra)}">{escape(ver)}</td>'
+
+
+def td_docs_installed(d):
+    return td_docs_version(d, d.get("docs_before_ok"), d.get("docs_version", ""))
+
+
+# «Docs alive»: Docs answers /healthcheck after the Apps install AND is still the expected version (Apps must not
+# replace it): the version instead of ✅ - green = tested version, yellow = lagging CE, red = other version of DE/EE;
+# ❌ - Docs does not answer
+def td_docs_alive(d):
+    ver, before = d.get("docs_version_after", ""), d.get("docs_version", "")
+    extra = f" (before Apps: {before})" if before and ver and before != ver else ""
+    return td_docs_version(d, d.get("docs_after_ok"), ver, extra)
 
 
 # «Apps install» - one column for everything about getting Apps onto the server: ✅ only when the installer exited
@@ -901,7 +914,7 @@ def apps_body(prefix="dev-apps-"):
             + td_docs_installed(d)
             + f'<td class="{status(d.get("welcome_ok"))}" title="{escape("In the dialog: " + d.get("welcome_cmd", "") + chr(10) + "Expected: " + d.get("welcome_expected", ""))}">'
             f'{"✅" if d.get("welcome_ok") else "❌"}</td>' + td_apps_install(d)
-            + ok("docs_after_ok")
+            + td_docs_alive(d)
             # the port Docs was moved to; docker is not checked ("—"): it keeps its published port or goes under
             # /ds-vpath/ ("none")
             + (f'<td class="na">—' if d.get("method") == "docker" else
@@ -929,7 +942,7 @@ def apps_body(prefix="dev-apps-"):
         ("Docs installed", "Docs installed (OneClickInstall-Docs or, for «manual», by hand; requested edition and port) and answers /healthcheck BEFORE the Apps install. The cell shows the installed Docs version (info.json): green — the tested version (release: ONLYOFFICE_RELEASE_VERSION, dev: VERSION.BUILD); yellow — CE with another version (the CE release may lag behind DE/EE, that is allowed; the smoke then checks Apps against the CE version installed); red — DE/EE with another version; ❌ — Docs does not answer /healthcheck"),
         ("Welcome", "Docs /welcome/ page: data-platform = linux/docker, no unsubstituted {{...}}, the HTML has the Apps install command with the right script for the edition (CE apps-install.sh, DE apps-developer-install.sh, EE apps-enterprise-install.sh)"),
         ("Apps install", "Apps is installed and works: (1) the Apps installer exited with code 0 (dev: apps-install.sh from the branch, 4testing build; release: the command from the /welcome pop-up); (2) Apps is really on the server — onlyoffice-apps* packages / the Apps image are there (the installer may exit 0 without installing anything, e.g. on an unsupported architecture); (3) the Apps API /api/2.0/settings answers (the installer may print «Thank you» while Apps is not working). ✅ only when all three hold; the cell tooltip shows each of them. Next to the mark — the Apps version installed: packages — version of the onlyoffice-apps* packages (deb 4.0.2.599, rpm 4.0.2-644), docker — tag of the Apps image"),
-        ("Docs alive", "Docs is alive after the Apps install: /healthcheck = true (packages — on the port from ds.conf; docker — on the published port or via /ds-vpath/)"),
+        ("Docs alive", "Docs is alive after the Apps install: /healthcheck = true (packages — on the port from ds.conf; docker — on the published port or via /ds-vpath/). The cell shows the Docs version after Apps (info.json), the same colors as in «Docs installed»: green — the tested version, yellow — CE with another version (the CE release may lag behind DE/EE), red — DE/EE with another version (Apps changed Docs?); ❌ — Docs does not answer /healthcheck"),
         ("Port moved", "Package only: the Docs port after the Apps install matches the expected one (80 → 8083, 8888 → 8083, otherwise unchanged). Next to it — the port Docs ended up on after the Apps install. Not checked for docker — «—»; there the port is the published port of the Docs container, or none if Apps removed the publishing and serves Docs via /ds-vpath/"),
         ("Same Docs", "Apps «adopted» the same Docs instead of installing a second one: sha256 of the JWT secret matches before and after; for docker the Docs container image also stayed the same (not replaced)"),
         ("Edition", "Docs and Apps editions match the requested one. Docs: packageType from /info/info.json (0 CE, 1 EE, 2 DE) before and after the Apps install. Apps: edition on the Settings → Payments page («You are using ONLYOFFICE DocSpace …», for DE/EE); for CE — the wizard does not ask for a license (same for cases where the license is added to Docs beforehand, e.g. 19: the Apps wizard must not ask for it). Docker — also INSTALLATION_TYPE in .env. Details in the cell tooltip"),
