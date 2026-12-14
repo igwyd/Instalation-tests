@@ -850,11 +850,23 @@ def td_docs_installed(d):
     return f'<td class="{cls}" title="{escape(tip)}">{escape(ver)}</td>'
 
 
-# «Apps install»: installer exit code (✅/❌) and the Apps version it put on the server (packages - onlyoffice-apps*
-# version, docker - Apps image tag); results from before apps_version existed show only the mark
+# «Apps install» - one column for everything about getting Apps onto the server: ✅ only when the installer exited
+# with 0, Apps is really on the server (packages / image: the installer may exit 0 without installing anything,
+# e.g. on an unsupported architecture) and its API answers. Next to the mark - the Apps version installed
+# (packages: onlyoffice-apps* version, docker: Apps image tag). Results from before apps_installed existed are
+# judged by the installer and the API only.
 def td_apps_install(d):
-    v, ver = d.get("apps_install_ok"), d.get("apps_version", "")
-    return f'<td class="{status(v)}">{"✅" if v else "❌"}{" " + escape(ver) if ver else ""}</td>'
+    inst, up = d.get("apps_install_ok"), d.get("apps_up")
+    installed = d.get("apps_installed", True)
+    ok = bool(inst and up and installed)
+    ver = d.get("apps_version", "")
+    rc = d.get("apps_install_rc", "")
+    code = d.get("apps_up_code", "")
+    mark = lambda v: "✅" if v else "❌"
+    tip = (f'Installer exit code 0: {mark(inst)}{" (exit " + rc + ")" if rc and not inst else ""}'
+           + chr(10) + f'Apps on the server: {mark(installed)}{" " + ver if ver else ""}'
+           + chr(10) + f'API /api/2.0/settings answers: {mark(up)}{" (last code " + code + ")" if code and not up else ""}')
+    return f'<td class="{status(ok)}" title="{escape(tip)}">{mark(ok)}{" " + escape(ver) if ver else ""}</td>'
 
 
 def apps_body(prefix="dev-apps-"):
@@ -888,7 +900,7 @@ def apps_body(prefix="dev-apps-"):
             f'{" → " + escape(str(d["docs_port_restored"])) if d.get("docs_port_restored") else ""}</td>'
             + td_docs_installed(d)
             + f'<td class="{status(d.get("welcome_ok"))}" title="{escape("In the dialog: " + d.get("welcome_cmd", "") + chr(10) + "Expected: " + d.get("welcome_expected", ""))}">'
-            f'{"✅" if d.get("welcome_ok") else "❌"}</td>' + td_apps_install(d) + ok("apps_up")
+            f'{"✅" if d.get("welcome_ok") else "❌"}</td>' + td_apps_install(d)
             + ok("docs_after_ok")
             # the port Docs was moved to; docker is not checked ("—"): it keeps its published port or goes under
             # /ds-vpath/ ("none")
@@ -916,8 +928,7 @@ def apps_body(prefix="dev-apps-"):
         ("Docs port", "Docs port before Apps install → after. For packages Apps moves Docs from 80 and 8888 to 8083 (frees 80 for its openresty), other ports (8083, 7070) stay. The third value (package only) — Docs port after Apps uninstall (from the restored ds.conf), must match the first one; whether Docs answered on it — see the Uninstall column"),
         ("Docs installed", "Docs installed (OneClickInstall-Docs or, for «manual», by hand; requested edition and port) and answers /healthcheck BEFORE the Apps install. The cell shows the installed Docs version (info.json): green — the tested version (release: ONLYOFFICE_RELEASE_VERSION, dev: VERSION.BUILD); yellow — CE with another version (the CE release may lag behind DE/EE, that is allowed; the smoke then checks Apps against the CE version installed); red — DE/EE with another version; ❌ — Docs does not answer /healthcheck"),
         ("Welcome", "Docs /welcome/ page: data-platform = linux/docker, no unsubstituted {{...}}, the HTML has the Apps install command with the right script for the edition (CE apps-install.sh, DE apps-developer-install.sh, EE apps-enterprise-install.sh)"),
-        ("Apps install", "The Apps installer exited with code 0 (dev: apps-install.sh from the branch, 4testing build; release: the command from the /welcome pop-up). Next to it — the Apps version installed: packages — version of the onlyoffice-apps* packages (deb 4.0.2.599, rpm 4.0.2-644), docker — tag of the Apps image"),
-        ("Apps up", "Apps is really up: API /api/2.0/settings answers (the installer may print «Thank you» while Apps is not working)"),
+        ("Apps install", "Apps is installed and works: (1) the Apps installer exited with code 0 (dev: apps-install.sh from the branch, 4testing build; release: the command from the /welcome pop-up); (2) Apps is really on the server — onlyoffice-apps* packages / the Apps image are there (the installer may exit 0 without installing anything, e.g. on an unsupported architecture); (3) the Apps API /api/2.0/settings answers (the installer may print «Thank you» while Apps is not working). ✅ only when all three hold; the cell tooltip shows each of them. Next to the mark — the Apps version installed: packages — version of the onlyoffice-apps* packages (deb 4.0.2.599, rpm 4.0.2-644), docker — tag of the Apps image"),
         ("Docs alive", "Docs is alive after the Apps install: /healthcheck = true (packages — on the port from ds.conf; docker — on the published port or via /ds-vpath/)"),
         ("Port moved", "Package only: the Docs port after the Apps install matches the expected one (80 → 8083, 8888 → 8083, otherwise unchanged). Next to it — the port Docs ended up on after the Apps install. Not checked for docker — «—»; there the port is the published port of the Docs container, or none if Apps removed the publishing and serves Docs via /ds-vpath/"),
         ("Same Docs", "Apps «adopted» the same Docs instead of installing a second one: sha256 of the JWT secret matches before and after; for docker the Docs container image also stayed the same (not replaced)"),
